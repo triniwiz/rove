@@ -7,9 +7,9 @@ A remote play client. The app is NativeScript (Vue and MasonKit), and the protoc
 | Xbox | In progress |
 | PlayStation, PC, Switch | Planned |
 
-Rove runs on iOS and Mac Catalyst. It streams at up to 1440p, lists the account's friends and the console's
-games, starts games, and reconnects by itself after short network drops. On Apple systems a keyboard works as a
-controller, on a Mac the mouse too, and phones get controls on screen.
+Rove runs on iOS, Android and Mac Catalyst. It streams at up to 1440p, lists the account's friends and the
+console's games, starts games, and reconnects by itself after short network drops. On Apple systems a keyboard
+works as a controller, on a Mac the mouse too, and phones get controls on screen.
 
 ## Layout
 
@@ -53,7 +53,7 @@ On a Mac, `scripts/run-catalyst.sh` builds the same app for Mac Catalyst and ope
 CLI can't build for Catalyst, so the script has it prepare the project and leaves the build to Xcode.
 
 `vendor/` holds builds of `@nativescript/canvas-gamepad` with vibration and `@triniwiz/nativescript-webrtc`
-with a video view that shows every frame, until releases have them.
+with a video view that shows every frame and fits the picture on Android, until releases have them.
 
 ## Controls
 
@@ -62,7 +62,7 @@ opens the guide where the system keeps that button to itself. The menu also chan
 text box that is open on the console, and turns the console off.
 
 On a Mac, clicking the picture captures the mouse: it moves the right stick, and its buttons are the triggers
-and the right stick's press. Escape lets go of it. On a touch screen, controls appear when no controller is
+and the right stick's press. Escape lets go of it. On Android, Back opens and closes the menu. On a touch screen, controls appear when no controller is
 connected.
 
 Settings changes the keys, the buttons and the mouse's speed. The microphone is off by default.
@@ -91,6 +91,12 @@ SIMCTL_CHILD_ROVE_SERVICES=http://127.0.0.1:7780 SIMCTL_CHILD_ROVE_AUTOPLAY=1 \
 ```
 
 With `ROVE_AUTOPLAY=1` the app signs in there and starts streaming by itself; with `list` it stops at
-the list of consoles. Both variables only work in development builds on iOS and Mac Catalyst.
+the list of consoles. Both variables only work in development builds. On Android they are system
+properties, and `fake-xbox` has to listen on the computer's own address:
+
+```bash
+adb shell setprop debug.rove.services http://192.168.0.2:7780
+adb shell setprop debug.rove.autoplay 1
+```
 
 `cargo test --workspace` runs the client against the same stand-in, including packet loss.

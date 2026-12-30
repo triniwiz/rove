@@ -11,4 +11,5 @@ tmp/
 # Built by scripts/build-*.sh
 /packages/rove-native/platforms/ios/RoveCore.xcframework/
 /packages/rove-native/platforms/android/jniLibs/
+/packages/rove-native/platforms/android/*.aar
 *.node

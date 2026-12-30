@@ -4,10 +4,17 @@
  * - ROVE_SERVICES points the app at `fake-xbox` instead of Microsoft's servers.
  * - ROVE_AUTOPLAY=1 signs in there and streams the first console with the stats shown, without any taps.
  *   With ROVE_AUTOPLAY=list it stops at the list of consoles.
+ *
+ * On Android they are system properties: `adb shell setprop debug.rove.autoplay 1`.
  */
 function variable(name: string): string | undefined {
   if (__DEV__ && __APPLE__) {
     return NSProcessInfo.processInfo.environment.objectForKey(name) ?? undefined;
+  }
+  if (__DEV__ && __ANDROID__) {
+    const property = `debug.${name.toLowerCase().replace('_', '.')}`;
+    const output = java.lang.Runtime.getRuntime().exec(`getprop ${property}`).getInputStream();
+    return new java.io.BufferedReader(new java.io.InputStreamReader(output)).readLine() || undefined;
   }
   return undefined;
 }
