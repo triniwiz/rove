@@ -16,6 +16,7 @@ import {
   signOut,
 } from '../lib/account';
 import { lastConsole, modelOf, powerOf, POWER_TEXT } from '../lib/consoles';
+import { friendsOnline, watchFriends } from '../lib/friends';
 import { watchNavigation } from '../lib/gamepads';
 import { nameOfAction } from '../lib/keyboard';
 import { developmentAutoplay, developmentSignIn } from '../lib/services';
@@ -37,6 +38,7 @@ const hint = computed(() => {
   return `${name('a')} to play · ${name('x')} for games · ${name('y')} for friends`;
 });
 let stopNavigation: (() => void) | null = null;
+let stopFriends: (() => void) | null = null;
 
 const list = computed(() =>
   (consoles.value ?? [])
@@ -66,7 +68,8 @@ onMounted(async () => {
   }
 });
 
-function watchController() {
+function show() {
+  stopFriends ??= watchFriends();
   stopNavigation ??= watchNavigation({
     onConnected: (connected) => (controller.value = connected),
     onDevice(device) {
@@ -86,40 +89,42 @@ function watchController() {
   });
 }
 
-function ignoreController() {
+function hide() {
+  stopFriends?.();
+  stopFriends = null;
   stopNavigation?.();
   stopNavigation = null;
 }
 
 function openFriends() {
-  ignoreController();
+  hide();
   $navigateTo(Friends);
 }
 
 function openSettings() {
-  ignoreController();
+  hide();
   $navigateTo(Settings);
 }
 
 function openGames(console: Console) {
-  ignoreController();
+  hide();
   $navigateTo(Games, { props: { console } });
 }
 
 function play(console: Console) {
-  ignoreController();
+  hide();
   $navigateTo(Stream, { props: { console } });
 }
 </script>
 
 <template>
   <Frame>
-    <Page actionBarHidden="true" @navigatedTo="watchController" @navigatingFrom="ignoreController">
+    <Page actionBarHidden="true" @navigatedTo="show" @navigatingFrom="hide">
       <Scroll>
         <main class="mx-auto flex w-full max-w-5xl flex-col gap-6 px-5 py-8">
           <header class="flex flex-row flex-wrap items-center gap-3">
             <h1 class="grow text-4xl font-bold text-slate-900 dark:text-white">Rove</h1>
-            <button v-if="signedIn" class="btn btn-quiet" @tap="openFriends">Friends</button>
+            <button v-if="signedIn" class="btn btn-quiet" @tap="openFriends">{{ friendsOnline ? `Friends (${friendsOnline})` : 'Friends' }}</button>
             <button v-if="signedIn" class="btn btn-quiet" @tap="openSettings">Settings</button>
             <button v-if="signedIn" class="btn btn-quiet" @tap="signOut">Sign out</button>
           </header>

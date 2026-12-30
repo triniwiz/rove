@@ -1,4 +1,4 @@
-import { onUnmounted, ref, watch } from 'nativescript-vue';
+import { computed, onUnmounted, ref, watch } from 'nativescript-vue';
 import { request, type Friend } from '@rove/native';
 import { describe, signedIn } from './account';
 
@@ -7,14 +7,16 @@ const RENEW_AFTER_MS = 30_000;
 const friends = ref<Friend[] | null>(null);
 const error = ref('');
 const loading = ref(false);
+export const friendsOnline = computed(() => (friends.value ?? []).filter((friend) => friend.online).length);
 
 async function load() {
-  if (loading.value) {
+  if (loading.value || !signedIn.value) {
     return;
   }
   loading.value = true;
   try {
-    friends.value = await request('friends');
+    const list = await request('friends');
+    friends.value = signedIn.value ? list : null;
     error.value = '';
   } catch (e) {
     error.value = describe(e);
@@ -25,9 +27,17 @@ async function load() {
 
 watch(signedIn, () => (friends.value = null));
 
-export function useFriends() {
-  load();
+/** Keeps the friends up to date, until the returned function is called. */
+export function watchFriends(): () => void {
+  const stopWatching = watch(signedIn, load, { immediate: true });
   const timer = setInterval(load, RENEW_AFTER_MS);
-  onUnmounted(() => clearInterval(timer));
+  return () => {
+    stopWatching();
+    clearInterval(timer);
+  };
+}
+
+export function useFriends() {
+  onUnmounted(watchFriends());
   return { friends, error, loading, load };
 }
