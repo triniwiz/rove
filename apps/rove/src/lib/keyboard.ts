@@ -1,58 +1,107 @@
-/** Where the keys are on a US keyboard, by their USB numbers. */
-const BUTTON_KEYS: Record<number, number> = {
-  44: 0, // Space
-  40: 0, // Enter
-  42: 1, // Backspace
-  9: 2, // F
-  21: 3, // R
-  20: 4, // Q
-  8: 5, // E
-  29: 6, // Z
-  6: 7, // C
-  43: 8, // Tab
-  19: 9, // P
-  225: 10, // Left Shift
-  25: 11, // V
-  82: 12, // Up
-  81: 13, // Down
-  80: 14, // Left
-  79: 15, // Right
-  11: 16, // H
-};
-/** WASD and IJKL: the axis and its direction. */
-const STICK_KEYS: Record<number, [number, 1 | -1]> = {
-  26: [1, -1],
-  4: [0, -1],
-  22: [1, 1],
-  7: [0, 1],
-  12: [3, -1],
-  13: [2, -1],
-  14: [3, 1],
-  15: [2, 1],
-};
-const ESCAPE = 41;
+import type { Keys } from './gamepads';
+import { settings } from './settings';
 
-export const KEY_NAMES = [
-  ['Left stick', 'W A S D'],
-  ['Right stick', 'I J K L'],
-  ['D-pad', 'Arrows'],
-  ['A', 'Space or Enter'],
-  ['B', 'Backspace'],
-  ['X', 'F'],
-  ['Y', 'R'],
-  ['Bumpers', 'Q and E'],
-  ['Triggers', 'Z and C'],
-  ['Stick presses', 'Left Shift and V'],
-  ['View', 'Tab'],
-  ['Menu', 'P'],
-  ['Xbox button', 'H'],
-  ['Rove’s menu', 'Escape'],
+export interface KeyAction {
+  id: string;
+  name: string;
+  /** Where the keys are on a US keyboard, by their USB numbers. */
+  keys: number[];
+  button?: number;
+  /** The axis and its direction. */
+  axis?: [number, 1 | -1];
+}
+
+export const KEY_ACTIONS: KeyAction[] = [
+  { id: 'a', name: 'A', keys: [44, 40], button: 0 },
+  { id: 'b', name: 'B', keys: [42], button: 1 },
+  { id: 'x', name: 'X', keys: [9], button: 2 },
+  { id: 'y', name: 'Y', keys: [21], button: 3 },
+  { id: 'lb', name: 'Left bumper', keys: [20], button: 4 },
+  { id: 'rb', name: 'Right bumper', keys: [8], button: 5 },
+  { id: 'lt', name: 'Left trigger', keys: [29], button: 6 },
+  { id: 'rt', name: 'Right trigger', keys: [6], button: 7 },
+  { id: 'view', name: 'View', keys: [43], button: 8 },
+  { id: 'menu', name: 'Menu', keys: [19], button: 9 },
+  { id: 'ls', name: 'Left stick press', keys: [225], button: 10 },
+  { id: 'rs', name: 'Right stick press', keys: [25], button: 11 },
+  { id: 'up', name: 'D-pad up', keys: [82], button: 12 },
+  { id: 'down', name: 'D-pad down', keys: [81], button: 13 },
+  { id: 'left', name: 'D-pad left', keys: [80], button: 14 },
+  { id: 'right', name: 'D-pad right', keys: [79], button: 15 },
+  { id: 'home', name: 'Xbox button', keys: [11], button: 16 },
+  { id: 'l-up', name: 'Left stick up', keys: [26], axis: [1, -1] },
+  { id: 'l-left', name: 'Left stick left', keys: [4], axis: [0, -1] },
+  { id: 'l-down', name: 'Left stick down', keys: [22], axis: [1, 1] },
+  { id: 'l-right', name: 'Left stick right', keys: [7], axis: [0, 1] },
+  { id: 'r-up', name: 'Right stick up', keys: [12], axis: [3, -1] },
+  { id: 'r-left', name: 'Right stick left', keys: [13], axis: [2, -1] },
+  { id: 'r-down', name: 'Right stick down', keys: [14], axis: [3, 1] },
+  { id: 'r-right', name: 'Right stick right', keys: [15], axis: [2, 1] },
 ];
+/** Opens Rove's menu, so it can't have another use. */
+const ESCAPE = 41;
+const LAST_KEY = 231;
 
-export interface Keys {
-  buttons: number[];
-  axes: number[];
-  escape: boolean;
+const NAMES: Record<number, string> = {
+  40: 'Enter',
+  42: 'Backspace',
+  43: 'Tab',
+  44: 'Space',
+  57: 'Caps Lock',
+  76: 'Delete',
+  79: 'Right arrow',
+  80: 'Left arrow',
+  81: 'Down arrow',
+  82: 'Up arrow',
+  224: 'Left Control',
+  225: 'Left Shift',
+  226: 'Left Option',
+  227: 'Left Command',
+  228: 'Right Control',
+  229: 'Right Shift',
+  230: 'Right Option',
+  231: 'Right Command',
+};
+
+export function keyName(code: number): string {
+  if (code >= 4 && code <= 29) {
+    return String.fromCharCode(61 + code);
+  }
+  if (code >= 30 && code <= 39) {
+    return String((code - 29) % 10);
+  }
+  if (code >= 45 && code <= 56) {
+    return "-=[]\\#;'`,./"[code - 45];
+  }
+  if (code >= 58 && code <= 69) {
+    return `F${code - 57}`;
+  }
+  return NAMES[code] ?? `Key ${code}`;
+}
+
+export const keysOf = (action: KeyAction): number[] => settings.keys[action.id] ?? action.keys;
+
+/** The first key of an action. */
+export function nameOfAction(id: string): string {
+  const [key] = keysOf(KEY_ACTIONS.find((action) => action.id === id)!);
+  return key === undefined ? 'No key' : keyName(key);
+}
+
+/** Takes the key away from what it did before. */
+export function assignKey(id: string, code: number) {
+  const keys = { ...settings.keys };
+  for (const action of KEY_ACTIONS) {
+    const now = keysOf(action);
+    if (now.includes(code)) {
+      keys[action.id] = now.filter((key) => key !== code);
+    }
+  }
+  keys[id] = [code];
+  settings.keys = keys;
+}
+
+export function resetKeys() {
+  settings.keys = {};
 }
 
 let typing = false;
@@ -65,31 +114,53 @@ export function setTyping(value: boolean) {
   typing = value;
 }
 
-/** The keys as a controller, or `null` when none is pressed. */
-export function readKeyboard(): Keys | null {
-  if (!__APPLE__) {
-    return null;
-  }
-  const input = GCKeyboard.coalescedKeyboard?.keyboardInput;
+/** Tells which keys are down, or `null` when none is. */
+function pressedKeys(): ((code: number) => boolean) | null {
+  const input = __APPLE__ ? GCKeyboard.coalescedKeyboard?.keyboardInput : null;
   if (!input?.anyKeyPressed) {
     waiting = false;
     return null;
   }
-  if (typing || waiting) {
+  return typing || waiting ? null : (code) => !!input.buttonForKeyCode(code)?.pressed;
+}
+
+/** The keys as a controller, or `null` when none is pressed. */
+export function readKeyboard(): Keys | null {
+  const down = pressedKeys();
+  if (!down) {
     return null;
   }
-  const down = (code: number | string) => !!input.buttonForKeyCode(Number(code))?.pressed;
   const keys: Keys = { buttons: new Array(17).fill(0), axes: [0, 0, 0, 0], escape: down(ESCAPE) };
-  for (const code in BUTTON_KEYS) {
-    if (down(code)) {
-      keys.buttons[BUTTON_KEYS[code]] = 1;
+  for (const action of KEY_ACTIONS) {
+    if (!keysOf(action).some(down)) {
+      continue;
     }
-  }
-  for (const code in STICK_KEYS) {
-    if (down(code)) {
-      const [axis, direction] = STICK_KEYS[code];
-      keys.axes[axis] += direction;
+    if (action.axis) {
+      keys.axes[action.axis[0]] += action.axis[1];
+    } else {
+      keys.buttons[action.button!] = 1;
     }
   }
   return keys;
+}
+
+/** Reports the next key that is pressed, or `null` for Escape. Call the returned function to stop waiting. */
+export function nextKey(onKey: (code: number | null) => void): () => void {
+  let ready = false;
+  const timer = setInterval(() => {
+    const down = pressedKeys();
+    if (!down) {
+      ready = true;
+      return;
+    }
+    for (let code = 4; ready && code <= LAST_KEY; code++) {
+      if (down(code)) {
+        clearInterval(timer);
+        waiting = true;
+        onKey(code === ESCAPE ? null : code);
+        return;
+      }
+    }
+  }, 16);
+  return () => clearInterval(timer);
 }

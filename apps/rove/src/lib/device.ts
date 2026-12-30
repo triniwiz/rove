@@ -1,8 +1,11 @@
 import { Application, knownFolders, Utils } from '@nativescript/core';
 
+export const isMac = __APPLE__ && NSProcessInfo.processInfo.macCatalystApp;
+export const hasTouchScreen = __ANDROID__ || (__APPLE__ && !isMac);
+
 /** The app's private directory. On a Mac, the documents folder is the user's own. */
 export function dataDirectory(): string {
-  if (__APPLE__ && NSProcessInfo.processInfo.macCatalystApp) {
+  if (isMac) {
     const support = NSSearchPathForDirectoriesInDomains(
       NSSearchPathDirectory.ApplicationSupportDirectory,
       NSSearchPathDomainMask.UserDomainMask,

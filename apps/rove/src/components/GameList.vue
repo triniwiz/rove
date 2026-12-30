@@ -64,7 +64,7 @@ function move(dx: number, dy: number) {
 
 const stopNavigation = watchNavigation({
   onConnected: (connected) => (controller.value = connected),
-  onKeyboard: () => (controller.value = true),
+  onDevice: () => (controller.value = true),
   onMove: move,
   onAccept: () => found.value[focused.value] && emit('pick', found.value[focused.value]),
   onBack: () => emit('back'),

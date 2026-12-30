@@ -9,7 +9,7 @@ A remote play client. The app is NativeScript (Vue and MasonKit), and the protoc
 
 Rove runs on iOS and Mac Catalyst. It streams at up to 1440p, lists the account's friends and the console's
 games, starts games, and reconnects by itself after short network drops. On Apple systems a keyboard works as a
-controller.
+controller, on a Mac the mouse too, and phones get controls on screen.
 
 ## Layout
 
@@ -58,7 +58,14 @@ with a video view that shows every frame, until releases have them.
 ## Controls
 
 Holding View and Menu for a second opens Rove's menu during a stream, and so does Escape. Its Xbox button
-opens the guide where the system keeps that button to itself. Settings lists the keys.
+opens the guide where the system keeps that button to itself. The menu also changes the volume, types into a
+text box that is open on the console, and turns the console off.
+
+On a Mac, clicking the picture captures the mouse: it moves the right stick, and its buttons are the triggers
+and the right stick's press. Escape lets go of it. On a touch screen, controls appear when no controller is
+connected.
+
+Settings changes the keys, the buttons and the mouse's speed. The microphone is off by default.
 
 ## Trying it
 
@@ -70,6 +77,8 @@ cargo run --release -p rove-cli -- xbox consoles
 cargo run --release -p rove-cli -- xbox friends
 cargo run --release -p rove-cli -- xbox games <console id>
 cargo run --release -p rove-cli -- xbox launch <console id> <game id>    # starts it on the console
+cargo run --release -p rove-cli -- xbox type <console id> <text>          # into the open text box
+cargo run --release -p rove-cli -- xbox off <console id>
 cargo run --release -p rove-cli -- xbox stream <console id>    # needs ffplay
 ```
 

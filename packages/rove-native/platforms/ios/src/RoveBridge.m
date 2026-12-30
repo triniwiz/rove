@@ -1,6 +1,8 @@
 #import "RoveBridge.h"
 #import <TargetConditionals.h>
 #import <UIKit/UIKit.h>
+#import <dlfcn.h>
+#import <objc/message.h>
 #import <objc/runtime.h>
 
 // crates/rove-bridge/src/platform.rs
@@ -16,6 +18,8 @@ static void RoveDone(void *context, const char *text) {
   });
 }
 
+static BOOL pointerCaptured = NO;
+
 @implementation RoveBridge
 
 + (NSString *)answer:(NSString *)request {
@@ -28,6 +32,81 @@ static void RoveDone(void *context, const char *text) {
 + (void)request:(NSString *)request done:(void (^)(NSString *))done {
   rove_request(request.UTF8String, (void *)CFBridgingRetain([done copy]), RoveDone);
 }
+
++ (BOOL)pointerCaptured {
+  return pointerCaptured;
+}
+
+#if TARGET_OS_MACCATALYST
+
+/// Catalyst's headers leave these out.
+static void *RoveMacFunction(const char *name) {
+  return dlsym(RTLD_DEFAULT, name);
+}
+
++ (void)setPointerCaptured:(BOOL)captured {
+  if (captured == pointerCaptured) {
+    return;
+  }
+  pointerCaptured = captured;
+  static dispatch_once_t once;
+  dispatch_once(&once, ^{
+    [NSNotificationCenter.defaultCenter addObserverForName:@"NSApplicationDidResignActiveNotification"
+                                                    object:nil
+                                                     queue:nil
+                                                usingBlock:^(__unused NSNotification *note) {
+                                                  RoveBridge.pointerCaptured = NO;
+                                                }];
+  });
+  int32_t (*associate)(uint32_t) = RoveMacFunction("CGAssociateMouseAndMouseCursorPosition");
+  if (associate) {
+    associate(!captured);
+  }
+  Class cursor = NSClassFromString(@"NSCursor");
+  ((void (*)(Class, SEL))objc_msgSend)(cursor, NSSelectorFromString(captured ? @"hide" : @"unhide"));
+  [self takePointerMovement];
+}
+
++ (CGPoint)takePointerMovement {
+  static void (*movement)(int32_t *, int32_t *);
+  static dispatch_once_t once;
+  dispatch_once(&once, ^{
+    movement = RoveMacFunction("CGGetLastMouseDelta");
+  });
+  int32_t x = 0, y = 0;
+  if (movement) {
+    movement(&x, &y);
+  }
+  return CGPointMake(x, y);
+}
+
++ (NSInteger)pointerButtons {
+  static bool (*isDown)(int32_t, uint32_t);
+  static dispatch_once_t once;
+  dispatch_once(&once, ^{
+    isDown = RoveMacFunction("CGEventSourceButtonState");
+  });
+  NSInteger buttons = 0;
+  for (uint32_t i = 0; isDown && i < 3; i++) {
+    buttons |= isDown(0, i) ? 1 << i : 0;
+  }
+  return buttons;
+}
+
+#else
+
++ (void)setPointerCaptured:(__unused BOOL)captured {
+}
+
++ (CGPoint)takePointerMovement {
+  return CGPointZero;
+}
+
++ (NSInteger)pointerButtons {
+  return 0;
+}
+
+#endif
 
 @end
 

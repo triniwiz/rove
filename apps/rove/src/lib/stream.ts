@@ -1,5 +1,5 @@
-import { ref, shallowRef } from 'nativescript-vue';
-import { MediaStream, RTCPeerConnection, RTCRtpReceiver } from '@triniwiz/nativescript-webrtc';
+import { ref, shallowRef, watch } from 'nativescript-vue';
+import { mediaDevices, MediaStream, RTCPeerConnection, RTCRtpReceiver } from '@triniwiz/nativescript-webrtc';
 import type { RTCDataChannel } from '@triniwiz/nativescript-webrtc';
 import { call, request, RoveError, type Console, type Talk } from '@rove/native';
 import { describe } from './account';
@@ -45,6 +45,20 @@ export function useStream(console_: Console, menu: MenuHandlers) {
   const error = ref('');
   const media = shallowRef<MediaStream | null>(null);
   const stats = ref<Stats | null>(null);
+  const muted = ref(false);
+  /** Whether the microphone is heard, or `null` without one. */
+  const talking = ref<boolean | null>(null);
+  let sound: Sound | null = null;
+
+  function adjustSound() {
+    if (sound?.remote) {
+      sound.remote.volume = muted.value ? 0 : settings.volume;
+    }
+    if (sound?.microphone) {
+      sound.microphone.enabled = talking.value !== false;
+    }
+  }
+  const stopSound = watch([muted, talking, () => settings.volume], adjustSound);
 
   let attempt: Attempt | null = null;
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -75,6 +89,13 @@ export function useStream(console_: Console, menu: MenuHandlers) {
           return;
         }
         state.value = next;
+      },
+      onSound(value) {
+        if (current === attempt) {
+          sound = value;
+          talking.value = value.microphone ? (talking.value ?? true) : null;
+          adjustSound();
+        }
       },
       onMedia: (stream) => current === attempt && (media.value = stream),
       onStats: (value) => current === attempt && (stats.value = value),
@@ -125,7 +146,20 @@ export function useStream(console_: Console, menu: MenuHandlers) {
   }
 
   start();
-  return { state, error, media, stats, pressHome: () => attempt?.pressHome(), retry: start, stop: () => finish() };
+  return {
+    state,
+    error,
+    media,
+    stats,
+    muted,
+    talking,
+    pressHome: () => attempt?.pressHome(),
+    retry: start,
+    stop() {
+      stopSound();
+      finish();
+    },
+  };
 }
 
 interface Attempt {
@@ -133,7 +167,13 @@ interface Attempt {
   stop(): void;
 }
 
+interface Sound {
+  remote: { volume: number } | null;
+  microphone: { enabled: boolean } | null;
+}
+
 interface AttemptHandlers {
+  onSound(sound: Sound): void;
   onState(state: StreamState): void;
   onMedia(media: MediaStream): void;
   onStats(stats: Stats): void;
@@ -206,13 +246,24 @@ function startAttempt(console_: Console, menu: MenuHandlers, handlers: AttemptHa
       iceServers: stunServer ? [{ urls: `stun:${stunServer}` }] : [],
     }));
     const stream = new MediaStream();
+    const microphone = settings.microphone ? await openMicrophone() : null;
+    if (microphone) {
+      cleanups.push(() => microphone.stop());
+    }
+    if (ended) {
+      cleanups.forEach((clean) => clean());
+      connection.close();
+      return;
+    }
     connection.ontrack = ({ track }) => {
       stream.addTrack(track);
       if (track.kind === 'video') {
         handlers.onMedia(stream);
+      } else {
+        handlers.onSound({ remote: track as any, microphone });
       }
     };
-    connection.addTransceiver('audio', { direction: 'recvonly' });
+    connection.addTransceiver(microphone ?? 'audio', { direction: microphone ? 'sendrecv' : 'recvonly' });
     preferH264(connection.addTransceiver('video', { direction: 'recvonly' }));
 
     for (const { label, protocol } of call('channels')) {
@@ -304,6 +355,17 @@ function startAttempt(console_: Console, menu: MenuHandlers, handlers: AttemptHa
   connect().catch(end);
 
   return { pressHome: () => gamepads?.pressHome(), stop };
+}
+
+/** `null` when it isn't allowed, and the stream goes on without it. */
+async function openMicrophone() {
+  try {
+    const stream = await mediaDevices.getUserMedia({ audio: true });
+    return stream.getAudioTracks()[0] ?? null;
+  } catch (e) {
+    console.log(`stream: no microphone (${e})`);
+    return null;
+  }
 }
 
 function preferH264(transceiver: ReturnType<RTCPeerConnection['addTransceiver']>) {

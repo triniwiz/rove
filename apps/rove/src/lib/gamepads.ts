@@ -1,8 +1,10 @@
 import { getGamepads, type Gamepad } from '@nativescript/canvas-gamepad';
 import type { Pad, StreamEvent } from '@rove/native';
 import { claimSystemButtons } from './device';
-import { readKeyboard, type Keys } from './keyboard';
+import { readKeyboard } from './keyboard';
+import { readMouse } from './mouse';
 import { settings } from './settings';
+import { readTouchPad } from './touch';
 
 /** Often enough that polling adds little to the delay. */
 const INTERVAL_MS = 4;
@@ -19,6 +21,13 @@ export interface GamepadHandlers {
   onMenu(): void;
   /** The app's own menu has the controllers, and the console shouldn't notice. */
   isPaused(): boolean;
+}
+
+/** Something else that acts as a controller. */
+export interface Keys {
+  buttons: number[];
+  axes: number[];
+  escape: boolean;
 }
 
 export interface GamepadWatch {
@@ -66,6 +75,14 @@ function mapped(pad: Pad): Pad {
   return { ...pad, buttons: settings.buttons.map((source) => pad.buttons[source] ?? 0) };
 }
 
+/** The keyboard, mouse and touch controls together. */
+function readOthers(): Keys | null {
+  return [readKeyboard(), readMouse(), readTouchPad()].reduce(
+    (all, keys) => (all && keys ? { ...withKeys({ index: 0, ...all }, keys), escape: all.escape || keys.escape } : (all ?? keys)),
+    null,
+  );
+}
+
 /** Adds the keys to what the controller does. */
 function withKeys(pad: Pad, keys: Keys): Pad {
   return {
@@ -88,7 +105,7 @@ export function watchGamepads(handlers: GamepadHandlers): GamepadWatch {
   /** What was pressed in the app's menu stays there until it's let go. */
   const blocked = new Set<number>();
   let homeUntil = 0;
-  /** The keyboard or the screen stands in for the first controller when there is none. */
+  /** The keyboard, mouse or screen stands in for the first controller when there is none. */
   let standIn = false;
   let escaped = false;
 
@@ -113,7 +130,7 @@ export function watchGamepads(handlers: GamepadHandlers): GamepadWatch {
         handlers.onRemoved(index);
       }
     }
-    const keys = readKeyboard();
+    const keys = readOthers();
     standIn ||= !!keys && !pads[0];
     if (keys?.escape && !escaped) {
       handlers.onMenu();
@@ -164,8 +181,8 @@ export function watchGamepads(handlers: GamepadHandlers): GamepadWatch {
 
 export interface NavigationHandlers {
   onConnected?(connected: boolean): void;
-  /** The keyboard was used for the first time. */
-  onKeyboard?(): void;
+  /** What is used now, whenever that changes. */
+  onDevice?(device: 'keyboard' | 'controller'): void;
   /** One step right or down, or -1 for left or up. Repeats while it's held. */
   onMove?(dx: number, dy: number): void;
   onAccept?(): void;
@@ -190,7 +207,7 @@ const KEYBOARD = -1;
 /** Lets controllers and the keyboard move through a screen, until the returned function is called. */
 export function watchNavigation(handlers: NavigationHandlers): () => void {
   let connected: boolean | null = null;
-  let keyboard = false;
+  let device = '';
   const last = new Map<number, string>();
   const repeatAt = new Map<number, number>();
 
@@ -208,10 +225,6 @@ export function watchNavigation(handlers: NavigationHandlers): () => void {
       }
     }
     const keys = readKeyboard();
-    if (keys && !keyboard) {
-      keyboard = true;
-      handlers.onKeyboard?.();
-    }
     pads.push(keys ? withKeys(idle(KEYBOARD), keys) : idle(KEYBOARD));
     for (const pad of pads) {
       const pressed = (i: number) => pad.buttons[i] > 0.5;
@@ -236,6 +249,11 @@ export function watchNavigation(handlers: NavigationHandlers): () => void {
                       : pressed(12) || y < -STICK_THRESHOLD
                         ? 'up'
                         : '';
+      const used = pad.index === KEYBOARD ? 'keyboard' : 'controller';
+      if (action && device !== used) {
+        device = used;
+        handlers.onDevice?.(used);
+      }
       const previous = last.get(pad.index);
       last.set(pad.index, action);
       const now = Date.now();

@@ -7,3 +7,10 @@ declare class RTCAudioSessionConfiguration extends NSObject {
   static setWebRTCConfiguration(configuration: RTCAudioSessionConfiguration): void;
   categoryOptions: AVAudioSessionCategoryOptions;
 }
+
+/** From packages/rove-native. */
+declare class RoveBridge extends NSObject {
+  static pointerCaptured: boolean;
+  static readonly pointerButtons: number;
+  static takePointerMovement(): CGPoint;
+}

@@ -17,6 +17,7 @@ import {
 } from '../lib/account';
 import { lastConsole, modelOf, powerOf, POWER_TEXT } from '../lib/consoles';
 import { watchNavigation } from '../lib/gamepads';
+import { nameOfAction } from '../lib/keyboard';
 import { developmentAutoplay, developmentSignIn } from '../lib/services';
 import ConsoleArt from './ConsoleArt.vue';
 import Friends from './Friends.vue';
@@ -27,6 +28,14 @@ import Stream from './Stream.vue';
 const POWER_COLORS = { on: 'bg-emerald-500', standby: 'bg-amber-500', off: 'bg-slate-400' };
 const focused = ref(0);
 const controller = ref(false);
+const keyboard = ref(false);
+const hint = computed(() => {
+  if (!controller.value || !list.value.length) {
+    return '';
+  }
+  const name = (id: string) => (keyboard.value ? nameOfAction(id) : id.toUpperCase());
+  return `${name('a')} to play · ${name('x')} for games · ${name('y')} for friends`;
+});
 let stopNavigation: (() => void) | null = null;
 
 const list = computed(() =>
@@ -60,7 +69,10 @@ onMounted(async () => {
 function watchController() {
   stopNavigation ??= watchNavigation({
     onConnected: (connected) => (controller.value = connected),
-    onKeyboard: () => (controller.value = true),
+    onDevice(device) {
+      controller.value = true;
+      keyboard.value = device === 'keyboard';
+    },
     onMove: (dx, dy) => (focused.value = Math.max(0, Math.min(list.value.length - 1, focused.value + dx + dy))),
     onAccept: () => {
       const item = signedIn.value && list.value[focused.value];
@@ -105,9 +117,9 @@ function play(console: Console) {
     <Page actionBarHidden="true" @navigatedTo="watchController" @navigatingFrom="ignoreController">
       <Scroll>
         <main class="mx-auto flex w-full max-w-5xl flex-col gap-6 px-5 py-8">
-          <header class="flex flex-row items-center gap-4">
-            <h1 class="flex-1 text-4xl font-bold text-slate-900 dark:text-white">Rove</h1>
-            <button v-if="signedIn" class="btn btn-quiet" @tap="openFriends">{{ controller ? 'Friends (Y)' : 'Friends' }}</button>
+          <header class="flex flex-row flex-wrap items-center gap-3">
+            <h1 class="grow text-4xl font-bold text-slate-900 dark:text-white">Rove</h1>
+            <button v-if="signedIn" class="btn btn-quiet" @tap="openFriends">Friends</button>
             <button v-if="signedIn" class="btn btn-quiet" @tap="openSettings">Settings</button>
             <button v-if="signedIn" class="btn btn-quiet" @tap="signOut">Sign out</button>
           </header>
@@ -170,10 +182,11 @@ function play(console: Console) {
                   <button class="btn flex-1" :class="item.power === 'off' ? 'btn-quiet' : 'btn-main'" @tap="play(item.console)">
                     {{ item.power === 'standby' ? 'Wake and play' : 'Play' }}
                   </button>
-                  <button class="btn btn-quiet" @tap="openGames(item.console)">{{ controller && i === focused ? 'Games (X)' : 'Games' }}</button>
+                  <button class="btn btn-quiet" @tap="openGames(item.console)">Games</button>
                 </div>
               </article>
             </div>
+            <p v-if="hint" class="text-center text-sm text-slate-600 dark:text-slate-400">{{ hint }}</p>
           </section>
         </main>
       </Scroll>

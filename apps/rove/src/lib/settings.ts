@@ -16,6 +16,17 @@ export const RUMBLES = [
   { name: 'Full', value: 1 },
 ];
 
+/** How far the camera turns with the mouse. */
+export const MOUSE_SPEEDS = [
+  { name: 'Off', value: 0 },
+  { name: 'Slow', value: 0.5 },
+  { name: 'Normal', value: 1 },
+  { name: 'Fast', value: 2 },
+];
+
+export type Touch = 'auto' | 'on' | 'off';
+export const TOUCH: Record<Touch, string> = { auto: 'Without a controller', on: 'Always', off: 'Never' };
+
 /** In the Gamepad API's standard order. */
 export const BUTTONS = [
   'A',
@@ -41,7 +52,18 @@ const KEY = 'settings';
 const unmapped = () => BUTTONS.map((_, i) => i);
 
 function read() {
-  const defaults = { quality: 'best' as Quality, showStats: false, rumble: 1, buttons: unmapped() };
+  const defaults = {
+    quality: 'best' as Quality,
+    showStats: false,
+    rumble: 1,
+    buttons: unmapped(),
+    /** The keys of the keyboard actions that were changed. */
+    keys: {} as Record<string, number[]>,
+    mouse: 1,
+    touch: 'auto' as Touch,
+    volume: 1,
+    microphone: false,
+  };
   try {
     const saved = JSON.parse(ApplicationSettings.getString(KEY, '{}'));
     const sorted = Array.isArray(saved.buttons) ? [...saved.buttons].sort((a, b) => a - b) : [];
@@ -50,6 +72,11 @@ function read() {
       showStats: saved.showStats === true,
       rumble: RUMBLES.some((r) => r.value === saved.rumble) ? (saved.rumble as number) : defaults.rumble,
       buttons: sorted.join() === defaults.buttons.join() ? (saved.buttons as number[]) : defaults.buttons,
+      keys: saved.keys && Object.values(saved.keys).every(Array.isArray) ? (saved.keys as Record<string, number[]>) : defaults.keys,
+      mouse: MOUSE_SPEEDS.some((s) => s.value === saved.mouse) ? (saved.mouse as number) : defaults.mouse,
+      touch: saved.touch in TOUCH ? (saved.touch as Touch) : defaults.touch,
+      volume: saved.volume >= 0 && saved.volume <= 1 ? (saved.volume as number) : defaults.volume,
+      microphone: saved.microphone === true,
     };
   } catch {
     return defaults;
