@@ -17,6 +17,7 @@ import {
 } from '../lib/account';
 import { lastConsole, modelOf, powerOf, POWER_TEXT } from '../lib/consoles';
 import { friendsOnline, watchFriends } from '../lib/friends';
+import { gameCount } from '../lib/games';
 import { watchNavigation } from '../lib/gamepads';
 import { nameOfAction } from '../lib/keyboard';
 import { developmentAutoplay, developmentSignIn } from '../lib/services';
@@ -52,12 +53,13 @@ const list = computed(() =>
         shape: model.shape,
         power,
         status: POWER_TEXT[power],
+        games: gameCount(c.serverId),
         last: c.serverId === lastConsole.value,
       };
     })
     .sort((a, b) => Number(b.last) - Number(a.last)),
 );
-watch(list, () => (focused.value = 0));
+watch([consoles, lastConsole], () => (focused.value = 0));
 
 onMounted(async () => {
   if (developmentSignIn()) {
@@ -187,7 +189,7 @@ function play(console: Console) {
                   <button class="btn flex-1" :class="item.power === 'off' ? 'btn-quiet' : 'btn-main'" @tap="play(item.console)">
                     {{ item.power === 'standby' ? 'Wake and play' : 'Play' }}
                   </button>
-                  <button class="btn btn-quiet" @tap="openGames(item.console)">Games</button>
+                  <button class="btn btn-quiet" @tap="openGames(item.console)">{{ item.games ? `Games (${item.games})` : 'Games' }}</button>
                 </div>
               </article>
             </div>

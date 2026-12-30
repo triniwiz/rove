@@ -1,12 +1,30 @@
-import { ref } from 'nativescript-vue';
+import { computed, ref, watch } from 'nativescript-vue';
 import { request, type Game } from '@rove/native';
-import { describe } from './account';
+import { consoles, describe, signedIn } from './account';
 
-const lists = new Map<string, Game[]>();
+const lists = ref<Record<string, Game[]>>({});
+
+async function fetchGames(console: string) {
+  const games = await request('games', { console });
+  if (signedIn.value) {
+    lists.value = { ...lists.value, [console]: games };
+  }
+}
+
+watch(signedIn, () => (lists.value = {}));
+watch(consoles, async (list) => {
+  for (const { serverId } of list ?? []) {
+    // The list itself shows what went wrong, when it's opened.
+    await fetchGames(serverId).catch(() => {});
+  }
+});
+
+/** Without the apps. 0 until they're known. */
+export const gameCount = (console: string) => lists.value[console]?.filter((game) => game.kind === 'game').length ?? 0;
 
 /** What a console has installed. The last answer shows at once, while a new one loads. */
 export function useGames(console: string) {
-  const games = ref<Game[] | null>(lists.get(console) ?? null);
+  const games = computed(() => lists.value[console] ?? null);
   const error = ref('');
   const loading = ref(false);
 
@@ -17,8 +35,7 @@ export function useGames(console: string) {
     loading.value = true;
     error.value = '';
     try {
-      games.value = await request('games', { console });
-      lists.set(console, games.value);
+      await fetchGames(console);
     } catch (e) {
       error.value = describe(e);
     } finally {
