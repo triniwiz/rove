@@ -52,8 +52,7 @@ cd apps/rove && npm install --force && npm run ios
 On a Mac, `scripts/run-catalyst.sh` builds the same app for Mac Catalyst and opens it. The NativeScript
 CLI can't build for Catalyst, so the script has it prepare the project and leaves the build to Xcode.
 
-`vendor/` holds builds of `@nativescript/canvas-gamepad` with vibration and `@triniwiz/nativescript-webrtc`
-with a video view that shows every frame and fits the picture on Android, until releases have them.
+`vendor/` holds a build of `@nativescript/canvas-gamepad` with vibration, until a release has it.
 
 ## Controls
 
@@ -91,7 +90,7 @@ SIMCTL_CHILD_ROVE_SERVICES=http://127.0.0.1:7780 SIMCTL_CHILD_ROVE_AUTOPLAY=1 \
 ```
 
 With `ROVE_AUTOPLAY=1` the app signs in there and starts streaming by itself; with `list` it stops at
-the list of consoles. Both variables only work in development builds. On Android they are system
+the list of consoles. `FAKE_GAMES=200` gives `fake-xbox` that many more games. Both ROVE variables only work in development builds. On Android they are system
 properties, and `fake-xbox` has to listen on the computer's own address:
 
 ```bash

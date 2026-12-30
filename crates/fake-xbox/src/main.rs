@@ -18,7 +18,14 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         Clip::test_pattern(&dir, &size, fps)?
     };
     println!("{} pictures, {} audio packets", clip.video.len(), clip.audio.len());
-    let fake = Fake::start(Script { clip: Some(clip), address: Some(address), port, ..Default::default() });
+    let more_games = std::env::var("FAKE_GAMES").map_or(Ok(0), |n| n.parse())?;
+    let fake = Fake::start(Script {
+        clip: Some(clip),
+        address: Some(address),
+        port,
+        more_games,
+        ..Default::default()
+    });
     println!("listening on {}", fake.base);
     let mut inputs = 0u64;
     loop {

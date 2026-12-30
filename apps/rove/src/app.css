@@ -62,7 +62,3 @@ Page {
 @utility cover-shadow {
   box-shadow: 0 8px 20px rgba(2, 6, 23, 0.28);
 }
-
-@utility cover-blur {
-  filter: blur(36px) saturate(1.4);
-}

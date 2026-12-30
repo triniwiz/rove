@@ -1,7 +1,7 @@
 <script lang="ts" setup>
 import { computed, onUnmounted, ref, watch } from 'nativescript-vue';
 import type { Console, Game } from '@rove/native';
-import { search, useGames } from '../lib/games';
+import { search, softCover, useGames } from '../lib/games';
 import { watchNavigation } from '../lib/gamepads';
 import { setTyping } from '../lib/keyboard';
 
@@ -18,12 +18,24 @@ const tiles = new Map<string, any>();
 const found = computed(() => search(games.value ?? [], query.value));
 const sections = computed(() =>
   [
-    { name: 'Games', first: 0, items: found.value.filter((g) => g.kind === 'game') },
-    { name: 'Apps', first: found.value.findIndex((g) => g.kind === 'app'), items: found.value.filter((g) => g.kind === 'app') },
+    { name: 'Games', items: found.value.filter((g) => g.kind === 'game') },
+    { name: 'Apps', items: found.value.filter((g) => g.kind === 'app') },
   ].filter((s) => s.items.length),
 );
 watch(query, () => (focused.value = 0));
-const art = computed(() => (controller.value && found.value[focused.value]?.image) || found.value.find((g) => g.image)?.image);
+const selected = computed(() => (controller.value ? found.value[focused.value] : undefined));
+
+const art = ref('');
+let artTimer: ReturnType<typeof setTimeout> | undefined;
+/** Waits until the selection rests, so that moving through the list doesn't load every cover again. */
+watch(
+  () => (selected.value ?? found.value.find((g) => g.image))?.image,
+  (image) => {
+    clearTimeout(artTimer);
+    artTimer = setTimeout(() => (art.value = image ? softCover(image) : art.value), art.value ? 300 : 0);
+  },
+  { immediate: true },
+);
 
 function keep(id: string, element: any) {
   if (element) {
@@ -33,31 +45,35 @@ function keep(id: string, element: any) {
   }
 }
 
-/** Goes to the closest tile that way, by where the tiles are on screen. */
+/** Goes to the next tile that way. Up and down, that's the closest one in the next row. */
 function move(dx: number, dy: number) {
   const center = (i: number) => {
-    const r = tiles.get(found.value[i].id)?.getBoundingClientRect();
+    const r = found.value[i] && tiles.get(found.value[i].id)?.getBoundingClientRect();
     return r && { x: r.left + r.width / 2, y: r.top + r.height / 2 };
   };
-  const from = found.value[focused.value] && center(focused.value);
+  const sameRow = (a: { y: number }, b: { y: number }) => Math.abs(a.y - b.y) < 1;
+  const from = center(focused.value);
   if (!from) {
     return;
   }
+  const step = dx || dy;
   let best = -1;
-  let least = Infinity;
-  found.value.forEach((_, i) => {
-    const to = i !== focused.value && center(i);
-    if (!to) {
-      return;
+  let row = from;
+  for (let i = focused.value + step, to = center(i); to; i += step, to = center(i)) {
+    if (dx) {
+      best = sameRow(from, to) ? i : -1;
+      break;
     }
-    const along = dx ? (to.x - from.x) * dx : (to.y - from.y) * dy;
-    const across = Math.abs(dx ? to.y - from.y : to.x - from.x);
-    const distance = along + across * 3;
-    if (along > 1 && (dy || across < 1) && distance < least) {
-      best = i;
-      least = distance;
+    if (sameRow(from, to)) {
+      continue;
     }
-  });
+    if (best < 0) {
+      row = to;
+    } else if (!sameRow(row, to) || Math.abs(to.x - from.x) >= Math.abs(center(best)!.x - from.x)) {
+      break;
+    }
+    best = i;
+  }
   if (best >= 0) {
     focused.value = best;
     tiles.get(found.value[best].id)?.scrollIntoView({ block: 'center', behavior: 'smooth' });
@@ -72,6 +88,7 @@ const stopNavigation = watchNavigation({
   onBack: () => emit('back'),
 });
 onUnmounted(() => {
+  clearTimeout(artTimer);
   stopNavigation();
   setTyping(false);
 });
@@ -80,9 +97,7 @@ onUnmounted(() => {
 <template>
   <div class="relative h-full w-full">
     <div v-if="art" class="absolute left-0 right-0 top-0 h-3/4 overflow-hidden opacity-60" :style="{ maskImage: FADE }">
-      <div class="absolute -bottom-16 -left-16 -right-16 -top-16">
-        <img :src="art" class="cover-blur h-full w-full object-cover" />
-      </div>
+      <img :src="art" class="h-full w-full object-cover" />
     </div>
     <Scroll class="absolute inset-0 h-full w-full">
       <main class="mx-auto flex w-full max-w-5xl flex-col gap-6 px-5 py-8">
@@ -112,13 +127,14 @@ onUnmounted(() => {
           <h2 class="text-2xl font-bold text-slate-900 dark:text-white">{{ section.name }}</h2>
           <div class="grid grid-cols-[repeat(auto-fill,minmax(150,1fr))] gap-4">
             <article
-              v-for="(game, i) in section.items"
+              v-for="game in section.items"
               :key="game.id"
+              v-memo="[game, game === selected]"
               :ref="(element: any) => keep(game.id, element)"
               class="flex flex-col gap-2"
               @tap="emit('pick', game)"
             >
-              <div class="cover-shadow rounded-3xl border-4" :class="controller && section.first + i === focused ? 'border-emerald-500' : 'border-transparent'">
+              <div class="cover-shadow rounded-3xl border-4" :class="game === selected ? 'border-emerald-500' : 'border-transparent'">
                 <img v-if="game.image" :src="game.image" class="aspect-square w-full overflow-hidden rounded-2xl" />
                 <div v-else class="flex aspect-square w-full items-center justify-center rounded-2xl bg-emerald-700 p-3">
                   <span class="text-center text-lg font-bold text-white">{{ game.name }}</span>

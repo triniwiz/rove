@@ -70,6 +70,8 @@ pub struct Script {
     pub resend: bool,
     pub fail: Option<&'static str>,
     pub xsts_error: Option<u64>,
+    /// Made-up games on the console, besides the usual ones.
+    pub more_games: usize,
 }
 
 impl Script {
@@ -211,17 +213,34 @@ fn serve(server: tiny_http::Server, base: &str, script: Script, seen: Sender<See
                 })) }),
             ),
             r if r.starts_with("GET /lists/installedApps?deviceId=F400") => {
-                let games = GAMES.map(|(id, name, kind, played)| {
-                    json!({ "oneStoreProductId": id, "name": name, "contentType": kind, "lastActiveTime": played })
-                });
+                let games: Vec<Value> = GAMES
+                    .iter()
+                    .map(|(id, name, kind, played)| {
+                        json!({ "oneStoreProductId": id, "name": name, "contentType": kind, "lastActiveTime": played })
+                    })
+                    .chain((1..=script.more_games).map(|i| {
+                        json!({
+                            "oneStoreProductId": format!("TEST{i:08}"), "name": format!("Test game {i}"),
+                            "contentType": "Game", "lastActiveTime": null,
+                        })
+                    }))
+                    .collect();
                 (200, json!({ "status": { "errorCode": "OK", "errorMessage": null }, "result": games }))
             }
             r if r.starts_with("GET /v7.0/products?bigIds=") => {
                 let art = "//store-images.s-microsoft.com/image/apps.13222.13510798887677013.1077fa20-ea39-4722-a9c2-5f072733521f.16fb32c5-3c41-4d90-a6c8-21090c01cf10";
-                let images = json!([{ "ImagePurpose": "Poster", "Uri": "//poster" }, { "ImagePurpose": "BoxArt", "Uri": art }]);
-                let product =
-                    json!({ "ProductId": "9NBLGGH537BL", "LocalizedProperties": [{ "Images": images }] });
-                (200, json!({ "Products": [product] }))
+                let product = |id: &str, art: String| {
+                    let images = json!([{ "ImagePurpose": "Poster", "Uri": "//poster" }, { "ImagePurpose": "BoxArt", "Uri": art }]);
+                    json!({ "ProductId": id, "LocalizedProperties": [{ "Images": images }] })
+                };
+                let ids = r.split("bigIds=").nth(1).unwrap().split('&').next().unwrap().split(',');
+                let products: Vec<Value> = std::iter::once(product("9NBLGGH537BL", art.into()))
+                    .chain(
+                        ids.filter(|id| id.starts_with("TEST"))
+                            .map(|id| product(id, format!("{art}?n={id}"))),
+                    )
+                    .collect();
+                (200, json!({ "Products": products }))
             }
             "GET /users/me/people/social/decoration/presenceDetail" => {
                 let person = |id: &str, name: &str, state: &str, text: &str, favorite: bool| {

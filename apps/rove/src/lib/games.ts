@@ -47,6 +47,9 @@ export function useGames(console: string) {
   return { games, error, loading, load };
 }
 
+/** Very small, so that it looks out of focus when it's enlarged. */
+export const softCover = (image: string) => image.replace(/\bw=\d+&h=\d+/, 'w=24&h=24');
+
 const ACCENTED = 'àáâãäåçèéêëìíîïñòóôõöùúûüýÿ';
 const PLAIN = 'aaaaaaceeeeiiiinooooouuuuyy';
 
