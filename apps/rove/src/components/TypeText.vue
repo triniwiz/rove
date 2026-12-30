@@ -35,21 +35,28 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <div class="absolute left-0 right-0 top-0 flex flex-col items-center gap-3 bg-black/80 px-5 py-5">
-    <span class="text-center text-sm text-slate-300">{{ result }}</span>
-    <div class="flex w-full max-w-3xl flex-row flex-wrap items-center justify-center gap-3">
-      <input
-        :value="text"
-        type="text"
-        placeholder="Text for your Xbox"
-        class="grow basis-72 rounded-2xl border border-slate-700 bg-slate-900 px-5 py-3 text-lg text-white placeholder:text-slate-400"
-        @focus="setTyping(true)"
-        @blur="setTyping(false)"
-        @input="text = $event.target.value"
-        @keydown="$event.key === 'Enter' && send()"
-      />
-      <button class="btn btn-main" :isEnabled="!sending" @tap="send">{{ sending ? 'Sending…' : 'Send' }}</button>
-      <button class="btn bg-white/15 text-white active:bg-white/30" @tap="emit('back')">Back</button>
+  <div class="absolute left-0 right-0 top-0 flex flex-col items-center px-3 pt-3">
+    <div class="flex w-full max-w-2xl flex-col gap-4 rounded-3xl border border-white/10 bg-slate-900/90 p-5 landscape:gap-2 landscape:p-4">
+      <div class="flex flex-row items-center gap-3">
+        <div class="flex flex-1 flex-col">
+          <span class="text-lg font-semibold text-white">Type on your Xbox</span>
+          <span class="text-xs text-slate-400">{{ result }}</span>
+        </div>
+        <button class="rounded-full bg-white/10 px-4 py-2 text-sm font-semibold text-white active:bg-white/25" @tap="emit('back')">Close</button>
+      </div>
+      <div class="flex flex-row items-center gap-2">
+        <input
+          :value="text"
+          type="text"
+          placeholder="Text for your Xbox"
+          class="flex-1 rounded-2xl border border-white/15 bg-white/10 px-5 py-3 text-lg text-white placeholder:text-slate-400"
+          @focus="setTyping(true)"
+          @blur="setTyping(false)"
+          @input="text = $event.target.value"
+          @keydown="$event.key === 'Enter' && send()"
+        />
+        <button class="btn btn-main" :isEnabled="!sending" @tap="send">{{ sending ? 'Sending…' : 'Send' }}</button>
+      </div>
     </div>
   </div>
 </template>

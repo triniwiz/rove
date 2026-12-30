@@ -22,7 +22,7 @@ onUnmounted(stopNavigation);
 </script>
 
 <template>
-  <Scroll ref="scroll" class="h-full w-full bg-slate-50 dark:bg-slate-950">
+  <Scroll ref="scroll" class="h-full w-full">
     <main class="mx-auto flex w-full max-w-5xl flex-col gap-6 px-5 py-8">
       <header class="flex flex-row items-center gap-4">
         <h1 class="flex-1 text-4xl font-bold text-slate-900 dark:text-white">Friends</h1>
@@ -40,15 +40,18 @@ onUnmounted(stopNavigation);
           <article
             v-for="friend in section.items"
             :key="friend.id"
-            class="flex flex-row items-center gap-4 rounded-2xl border border-slate-200 bg-white p-3 dark:border-slate-800 dark:bg-slate-900"
+            class="flex flex-row items-center gap-4 rounded-3xl border border-white/70 bg-white/75 p-4 dark:border-white/10 dark:bg-slate-900/70"
           >
-            <img v-if="friend.image" :src="friend.image" class="size-14 rounded-full" />
-            <div v-else class="flex size-14 items-center justify-center rounded-full bg-emerald-700">
-              <span class="text-xl font-bold text-white">{{ friend.gamertag.charAt(0).toUpperCase() }}</span>
+            <div class="relative size-16">
+              <img v-if="friend.image" :src="friend.image" class="size-16 overflow-hidden rounded-full" :class="friend.online ? '' : 'opacity-50'" />
+              <div v-else class="flex size-16 items-center justify-center rounded-full" :class="friend.online ? 'bg-emerald-600' : 'bg-slate-500'">
+                <span class="text-2xl font-bold text-white">{{ friend.gamertag.charAt(0).toUpperCase() }}</span>
+              </div>
+              <div v-if="friend.online" class="absolute bottom-0 right-0 size-5 rounded-full border-2 border-white bg-emerald-500 dark:border-slate-900" />
             </div>
             <div class="flex flex-1 flex-col gap-1">
-              <h3 class="text-base font-semibold text-slate-900 dark:text-white">{{ friend.gamertag }}</h3>
-              <span class="text-sm" :class="friend.online ? 'text-emerald-600 dark:text-emerald-400' : 'text-slate-600 dark:text-slate-400'">
+              <h3 class="text-lg font-semibold text-slate-900 dark:text-white">{{ friend.gamertag }}</h3>
+              <span class="text-sm" :class="friend.online ? 'text-emerald-700 dark:text-emerald-400' : 'text-slate-600 dark:text-slate-400'">
                 {{ friend.activity || (friend.online ? 'Online' : 'Offline') }}
               </span>
             </div>

@@ -12,6 +12,7 @@ const { games, error, loading, load } = useGames(props.console.serverId);
 const query = ref('');
 const focused = ref(0);
 const controller = ref(false);
+const FADE = 'linear-gradient(to bottom, transparent, black 30%, transparent)';
 const tiles = new Map<string, any>();
 
 const found = computed(() => search(games.value ?? [], query.value));
@@ -22,6 +23,7 @@ const sections = computed(() =>
   ].filter((s) => s.items.length),
 );
 watch(query, () => (focused.value = 0));
+const art = computed(() => (controller.value && found.value[focused.value]?.image) || found.value.find((g) => g.image)?.image);
 
 function keep(id: string, element: any) {
   if (element) {
@@ -76,49 +78,55 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <Scroll class="h-full w-full bg-slate-50 dark:bg-slate-950">
-    <main class="mx-auto flex w-full max-w-5xl flex-col gap-6 px-5 py-8">
-      <header class="flex flex-row items-center gap-4">
-        <h1 class="flex-1 text-4xl font-bold text-slate-900 dark:text-white">Games</h1>
-        <button class="btn btn-quiet" :isEnabled="!loading" @tap="load">{{ loading ? 'Looking…' : 'Refresh' }}</button>
-        <button class="btn btn-quiet" @tap="emit('back')">Back</button>
-      </header>
+  <div class="relative h-full w-full">
+    <div v-if="art" class="absolute left-0 right-0 top-0 h-3/4" :style="{ maskImage: FADE }">
+      <img :src="art" class="cover-blur h-full w-full object-cover opacity-60" />
+    </div>
+    <Scroll class="absolute inset-0 h-full w-full">
+      <main class="mx-auto flex w-full max-w-5xl flex-col gap-6 px-5 py-8">
+        <header class="flex flex-row items-center gap-4">
+          <h1 class="flex-1 text-4xl font-bold text-slate-900 dark:text-white">Games</h1>
+          <button class="btn btn-quiet" :isEnabled="!loading" @tap="load">{{ loading ? 'Looking…' : 'Refresh' }}</button>
+          <button class="btn btn-quiet" @tap="emit('back')">Back</button>
+        </header>
 
-      <input
-        :value="query"
-        @focus="setTyping(true)"
-        @blur="setTyping(false)"
-        @input="query = $event.target.value"
-        type="search"
-        placeholder="Search games and apps"
-        class="w-full rounded-2xl border border-slate-200 bg-white px-5 py-3 text-lg text-slate-900 dark:border-slate-800 dark:bg-slate-900 dark:text-white"
-      />
+        <input
+          :value="query"
+          @focus="setTyping(true)"
+          @blur="setTyping(false)"
+          @input="query = $event.target.value"
+          type="search"
+          placeholder="Search games and apps"
+          class="w-full rounded-2xl border border-white/70 bg-white/80 px-5 py-3 text-lg text-slate-900 dark:border-white/15 placeholder:text-slate-500 dark:bg-slate-900/80 dark:text-white dark:placeholder:text-slate-400"
+        />
 
-      <p v-if="error" class="card text-base text-red-600 dark:text-red-400">{{ error }}</p>
-      <p v-else-if="games && !found.length" class="card text-base text-slate-600 dark:text-slate-400">
-        {{ query.trim() ? `Nothing installed is called “${query.trim()}”.` : 'Nothing is installed on this console.' }}
-      </p>
-      <p v-else-if="!games" class="card text-base text-slate-600 dark:text-slate-400">Asking your Xbox what it has…</p>
+        <p v-if="error" class="card text-base text-red-600 dark:text-red-400">{{ error }}</p>
+        <p v-else-if="games && !found.length" class="card text-base text-slate-600 dark:text-slate-400">
+          {{ query.trim() ? `Nothing installed is called “${query.trim()}”.` : 'Nothing is installed on this console.' }}
+        </p>
+        <p v-else-if="!games" class="card text-base text-slate-600 dark:text-slate-400">Asking your Xbox what it has…</p>
 
-      <section v-for="section in sections" :key="section.name" class="flex flex-col gap-4">
-        <h2 class="text-2xl font-bold text-slate-900 dark:text-white">{{ section.name }}</h2>
-        <div class="grid grid-cols-[repeat(auto-fill,minmax(150,1fr))] gap-4">
-          <article
-            v-for="(game, i) in section.items"
-            :key="game.id"
-            :ref="(element: any) => keep(game.id, element)"
-            class="flex flex-col gap-2 rounded-2xl border-2 bg-white p-2 dark:bg-slate-900"
-            :class="controller && section.first + i === focused ? 'border-emerald-500' : 'border-slate-200 dark:border-slate-800'"
-            @tap="emit('pick', game)"
-          >
-            <img v-if="game.image" :src="game.image" class="aspect-square w-full rounded-xl" />
-            <div v-else class="flex aspect-square w-full items-center justify-center rounded-xl bg-emerald-700 p-3">
-              <span class="text-center text-lg font-bold text-white">{{ game.name }}</span>
-            </div>
-            <span class="px-1 pb-1 text-sm font-semibold text-slate-900 dark:text-white">{{ game.name }}</span>
-          </article>
-        </div>
-      </section>
-    </main>
-  </Scroll>
+        <section v-for="section in sections" :key="section.name" class="flex flex-col gap-4">
+          <h2 class="text-2xl font-bold text-slate-900 dark:text-white">{{ section.name }}</h2>
+          <div class="grid grid-cols-[repeat(auto-fill,minmax(150,1fr))] gap-4">
+            <article
+              v-for="(game, i) in section.items"
+              :key="game.id"
+              :ref="(element: any) => keep(game.id, element)"
+              class="flex flex-col gap-2"
+              @tap="emit('pick', game)"
+            >
+              <div class="cover-shadow rounded-3xl border-4" :class="controller && section.first + i === focused ? 'border-emerald-500' : 'border-transparent'">
+                <img v-if="game.image" :src="game.image" class="aspect-square w-full overflow-hidden rounded-2xl" />
+                <div v-else class="flex aspect-square w-full items-center justify-center rounded-2xl bg-emerald-700 p-3">
+                  <span class="text-center text-lg font-bold text-white">{{ game.name }}</span>
+                </div>
+              </div>
+              <span class="px-2 text-center text-sm font-semibold text-slate-900 dark:text-white">{{ game.name }}</span>
+            </article>
+          </div>
+        </section>
+      </main>
+    </Scroll>
+  </div>
 </template>

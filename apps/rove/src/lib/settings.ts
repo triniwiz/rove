@@ -10,19 +10,8 @@ export const QUALITIES: Record<Quality, { name: string; text: string; smallPictu
   light: { name: 'Light', text: '720p, at most 5 Mbit/s, for weak Wi-Fi', smallPicture: true, maxKbps: 5_000 },
 };
 
-export const RUMBLES = [
-  { name: 'Off', value: 0 },
-  { name: 'Weak', value: 0.4 },
-  { name: 'Full', value: 1 },
-];
-
-/** How far the camera turns with the mouse. */
-export const MOUSE_SPEEDS = [
-  { name: 'Off', value: 0 },
-  { name: 'Slow', value: 0.5 },
-  { name: 'Normal', value: 1 },
-  { name: 'Fast', value: 2 },
-];
+/** How far the camera can turn with the mouse, next to the normal 1. */
+export const MAX_MOUSE = 2;
 
 export type Touch = 'auto' | 'on' | 'off';
 export const TOUCH: Record<Touch, string> = { auto: 'Without a controller', on: 'Always', off: 'Never' };
@@ -70,10 +59,10 @@ function read() {
     return {
       quality: saved.quality in QUALITIES ? (saved.quality as Quality) : defaults.quality,
       showStats: saved.showStats === true,
-      rumble: RUMBLES.some((r) => r.value === saved.rumble) ? (saved.rumble as number) : defaults.rumble,
+      rumble: saved.rumble >= 0 && saved.rumble <= 1 ? (saved.rumble as number) : defaults.rumble,
       buttons: sorted.join() === defaults.buttons.join() ? (saved.buttons as number[]) : defaults.buttons,
       keys: saved.keys && Object.values(saved.keys).every(Array.isArray) ? (saved.keys as Record<string, number[]>) : defaults.keys,
-      mouse: MOUSE_SPEEDS.some((s) => s.value === saved.mouse) ? (saved.mouse as number) : defaults.mouse,
+      mouse: saved.mouse >= 0 && saved.mouse <= MAX_MOUSE ? (saved.mouse as number) : defaults.mouse,
       touch: saved.touch in TOUCH ? (saved.touch as Touch) : defaults.touch,
       volume: saved.volume >= 0 && saved.volume <= 1 ? (saved.volume as number) : defaults.volume,
       microphone: saved.microphone === true,

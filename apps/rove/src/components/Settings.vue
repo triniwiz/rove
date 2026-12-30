@@ -1,5 +1,6 @@
 <script lang="ts" setup>
 import { computed, onUnmounted, ref, $navigateBack } from 'nativescript-vue';
+import { signOut } from '../lib/account';
 import { watchButtons, watchNavigation } from '../lib/gamepads';
 import { hasTouchScreen, isMac } from '../lib/device';
 import { assignKey, KEY_ACTIONS, keyName, keysOf, nextKey, resetKeys } from '../lib/keyboard';
@@ -7,24 +8,26 @@ import {
   assignButton,
   BUTTONS,
   isMapped,
-  MOUSE_SPEEDS,
+  MAX_MOUSE,
   QUALITIES,
   resetButtons,
-  RUMBLES,
   settings,
   TOUCH,
   type Quality,
   type Touch,
 } from '../lib/settings';
+import ChoiceBar from './ChoiceBar.vue';
+import LevelSlider from './LevelSlider.vue';
+import ToggleSwitch from './ToggleSwitch.vue';
 
 const waitingFor = ref<number | null>(null);
 const connected = ref(false);
 const hasKeyboard = __APPLE__;
 const mapped = computed(isMapped);
-const touches = Object.entries(TOUCH) as [Touch, string][];
+const touches = (Object.entries(TOUCH) as [Touch, string][]).map(([value, name]) => ({ value, name }));
 const waitingKey = ref('');
 const keysChanged = computed(() => Object.keys(settings.keys).length > 0);
-const qualities = Object.entries(QUALITIES) as [Quality, (typeof QUALITIES)[Quality]][];
+const qualities = (Object.keys(QUALITIES) as Quality[]).map((value) => ({ value, name: QUALITIES[value].name }));
 
 let stopButtons: (() => void) | null = null;
 let assignedAt = 0;
@@ -91,17 +94,7 @@ function leave() {
 
         <section class="card flex flex-col gap-4">
           <h2 class="text-xl font-semibold text-slate-900 dark:text-white">Picture</h2>
-          <div class="flex flex-row flex-wrap gap-3">
-            <button
-              v-for="[key, quality] in qualities"
-              :key="key"
-              class="btn"
-              :class="settings.quality === key ? 'btn-main' : 'btn-quiet'"
-              @tap="settings.quality = key"
-            >
-              {{ quality.name }}
-            </button>
-          </div>
+          <ChoiceBar v-model="settings.quality" :options="qualities" />
           <p class="text-sm text-slate-600 dark:text-slate-400">{{ QUALITIES[settings.quality].text }}. Used from the next stream.</p>
         </section>
 
@@ -110,23 +103,14 @@ function leave() {
             <h2 class="text-xl font-semibold text-slate-900 dark:text-white">Stream details</h2>
             <p class="text-sm text-slate-600 dark:text-slate-400">Keep the frame rate and delay on screen.</p>
           </div>
-          <button class="btn" :class="settings.showStats ? 'btn-main' : 'btn-quiet'" @tap="settings.showStats = !settings.showStats">
-            {{ settings.showStats ? 'On' : 'Off' }}
-          </button>
+          <ToggleSwitch v-model="settings.showStats" name="Stream details" />
         </section>
 
         <section class="card flex flex-col gap-4">
           <h2 class="text-xl font-semibold text-slate-900 dark:text-white">Vibration</h2>
-          <div class="flex flex-row flex-wrap gap-3">
-            <button
-              v-for="option in RUMBLES"
-              :key="option.name"
-              class="btn"
-              :class="settings.rumble === option.value ? 'btn-main' : 'btn-quiet'"
-              @tap="settings.rumble = option.value"
-            >
-              {{ option.name }}
-            </button>
+          <div class="flex flex-row items-center gap-4">
+            <LevelSlider v-model="settings.rumble" name="Vibration" />
+            <span class="w-14 text-right text-base text-slate-600 dark:text-slate-300">{{ settings.rumble ? `${Math.round(settings.rumble * 100)}%` : 'Off' }}</span>
           </div>
         </section>
 
@@ -154,16 +138,9 @@ function leave() {
 
         <section v-if="isMac" class="card flex flex-col gap-4">
           <h2 class="text-xl font-semibold text-slate-900 dark:text-white">Mouse</h2>
-          <div class="flex flex-row flex-wrap gap-3">
-            <button
-              v-for="option in MOUSE_SPEEDS"
-              :key="option.name"
-              class="btn"
-              :class="settings.mouse === option.value ? 'btn-main' : 'btn-quiet'"
-              @tap="settings.mouse = option.value"
-            >
-              {{ option.name }}
-            </button>
+          <div class="flex flex-row items-center gap-4">
+            <LevelSlider v-model="settings.mouse" name="Mouse" :max="MAX_MOUSE" :step="0.1" />
+            <span class="w-14 text-right text-base text-slate-600 dark:text-slate-300">{{ settings.mouse ? `${Math.round(settings.mouse * 100)}%` : 'Off' }}</span>
           </div>
           <p class="text-sm text-slate-600 dark:text-slate-400">
             Click the picture to turn the camera with the mouse. The buttons are the triggers, and Escape lets go.
@@ -172,17 +149,7 @@ function leave() {
 
         <section v-if="hasTouchScreen" class="card flex flex-col gap-4">
           <h2 class="text-xl font-semibold text-slate-900 dark:text-white">Controls on screen</h2>
-          <div class="flex flex-row flex-wrap gap-3">
-            <button
-              v-for="[key, name] in touches"
-              :key="key"
-              class="btn"
-              :class="settings.touch === key ? 'btn-main' : 'btn-quiet'"
-              @tap="settings.touch = key"
-            >
-              {{ name }}
-            </button>
-          </div>
+          <ChoiceBar v-model="settings.touch" :options="touches" />
         </section>
 
         <section class="card flex flex-row items-center gap-4">
@@ -192,9 +159,7 @@ function leave() {
               Experimental: sends your voice to the console. Used from the next stream.
             </p>
           </div>
-          <button class="btn" :class="settings.microphone ? 'btn-main' : 'btn-quiet'" @tap="settings.microphone = !settings.microphone">
-            {{ settings.microphone ? 'On' : 'Off' }}
-          </button>
+          <ToggleSwitch v-model="settings.microphone" name="Microphone" />
         </section>
 
         <section v-if="hasKeyboard" class="card flex flex-col gap-4">
@@ -217,6 +182,8 @@ function leave() {
             </button>
           </div>
         </section>
+
+        <button class="btn bg-red-600/10 text-red-700 active:bg-red-600/25 dark:bg-red-500/15 dark:text-red-300" @tap="(signOut(), leave())">Sign out</button>
       </main>
     </Scroll>
   </Page>

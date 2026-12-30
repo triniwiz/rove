@@ -13,7 +13,6 @@ import {
   signedIn,
   signIn,
   signInCode,
-  signOut,
 } from '../lib/account';
 import { lastConsole, modelOf, powerOf, POWER_TEXT } from '../lib/consoles';
 import { friendsOnline, watchFriends } from '../lib/friends';
@@ -128,7 +127,6 @@ function play(console: Console) {
             <h1 class="grow text-4xl font-bold text-slate-900 dark:text-white">Rove</h1>
             <button v-if="signedIn" class="btn btn-quiet" @tap="openFriends">{{ friendsOnline ? `Friends (${friendsOnline})` : 'Friends' }}</button>
             <button v-if="signedIn" class="btn btn-quiet" @tap="openSettings">Settings</button>
-            <button v-if="signedIn" class="btn btn-quiet" @tap="signOut">Sign out</button>
           </header>
 
           <p v-if="error" class="card text-base text-red-600 dark:text-red-400">{{ error }}</p>
@@ -173,8 +171,8 @@ function play(console: Console) {
               <article
                 v-for="(item, i) in list"
                 :key="item.console.serverId"
-                class="flex flex-col gap-4 rounded-3xl border-2 bg-white p-4 dark:bg-slate-900"
-                :class="controller && i === focused ? 'border-emerald-500' : 'border-slate-200 dark:border-slate-800'"
+                class="flex flex-col gap-4 rounded-3xl border-2 bg-white/75 p-4 dark:bg-slate-900/70"
+                :class="controller && i === focused ? 'border-emerald-500' : 'border-white/70 dark:border-white/10'"
               >
                 <ConsoleArt :shape="item.shape" :on="item.power === 'on'" @tap="play(item.console)" />
                 <div class="flex flex-col gap-1 px-2">

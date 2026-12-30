@@ -1,4 +1,4 @@
-import { Application, knownFolders, Utils } from '@nativescript/core';
+import { Application, knownFolders, Utils, type AndroidActivityBackPressedEventData, type View } from '@nativescript/core';
 
 export const isMac = __APPLE__ && NSProcessInfo.processInfo.macCatalystApp;
 export const hasTouchScreen = __ANDROID__ || (__APPLE__ && !isMac);
@@ -67,4 +67,41 @@ export function preparePlayback() {
     config.categoryOptions = AVAudioSessionCategoryOptions.DefaultToSpeaker | AVAudioSessionCategoryOptions.AllowBluetoothA2DP;
     RTCAudioSessionConfiguration.setWebRTCConfiguration(config);
   }
+}
+
+/** Keeps a list from scrolling while a finger moves something in it. */
+export function holdTouches(view: View) {
+  if (__ANDROID__) {
+    view.nativeViewProtected?.getParent()?.requestDisallowInterceptTouchEvent(true);
+  }
+}
+
+/** Android's Back, until the returned function is called. `handler` returns whether it used it. */
+export function watchBackButton(handler: () => boolean): () => void {
+  if (!__ANDROID__) {
+    return () => {};
+  }
+  const listener = (args: AndroidActivityBackPressedEventData) => {
+    if (handler()) {
+      args.cancel = true;
+    }
+  };
+  Application.android.on('activityBackPressed', listener);
+  return () => Application.android.off('activityBackPressed', listener);
+}
+
+/** Hides Android's system bars, until the returned function is called. A swipe from the edge shows them for a moment. */
+export function hideSystemBars(): () => void {
+  if (!__ANDROID__) {
+    return () => {};
+  }
+  const window = Application.android.foregroundActivity?.getWindow();
+  if (!window) {
+    return () => {};
+  }
+  const bars = androidx.core.view.WindowInsetsCompat.Type.systemBars();
+  const controller = androidx.core.view.WindowCompat.getInsetsController(window, window.getDecorView());
+  controller.setSystemBarsBehavior(androidx.core.view.WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
+  controller.hide(bars);
+  return () => controller.show(bars);
 }
