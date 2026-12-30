@@ -36,6 +36,13 @@ pub enum Seen {
         console: String,
         game: String,
     },
+    /// Any other command from outside a stream, with its parameters.
+    Command {
+        name: String,
+        parameters: String,
+    },
+    /// The first sound from the client's microphone.
+    Voice,
     Offer(String),
     ClientCandidates(usize),
     TransferToken(String),
@@ -233,11 +240,18 @@ fn serve(server: tiny_http::Server, base: &str, script: Script, seen: Sender<See
                 (200, json!({ "people": people }))
             }
             "POST /commands" => {
-                assert_eq!(parsed["command"], "ActivateApplicationWithOneStoreProductId");
                 let text = |v: &Value| v.as_str().unwrap().to_owned();
-                let game = text(&parsed["parameters"][0]["oneStoreProductId"]);
-                let known = GAMES.iter().any(|g| g.0 == game);
-                seen.send(Seen::Launch { console: text(&parsed["linkedXboxId"]), game }).ok();
+                let (name, console) = (text(&parsed["command"]), text(&parsed["linkedXboxId"]));
+                let parameters = &parsed["parameters"][0];
+                let known = if name == "ActivateApplicationWithOneStoreProductId" {
+                    let game = text(&parameters["oneStoreProductId"]);
+                    let known = GAMES.iter().any(|g| g.0 == game);
+                    seen.send(Seen::Launch { console, game }).ok();
+                    known
+                } else {
+                    seen.send(Seen::Command { name, parameters: parameters.to_string() }).ok();
+                    true
+                };
                 let code = if known { "OK" } else { "AppNotInstalled" };
                 (200, json!({ "status": { "errorCode": code, "errorMessage": null }, "result": null }))
             }
@@ -371,6 +385,7 @@ struct Console {
     lost: u32,
     clip_started: Option<u32>,
     audio_sent: usize,
+    heard: bool,
 }
 
 impl Console {
@@ -390,6 +405,7 @@ impl Console {
             lost: 0,
             clip_started: None,
             audio_sent: 0,
+            heard: false,
         }
     }
 
@@ -464,6 +480,10 @@ impl Console {
             Event::Connected => self.connected = true,
             Event::MediaAdded(m) if m.kind == MediaKind::Audio => self.audio = Some(m.mid),
             Event::MediaAdded(m) => self.video = Some(m.mid),
+            Event::MediaData(data) if self.audio == Some(data.mid) && !self.heard => {
+                self.heard = true;
+                self.seen.send(Seen::Voice).ok();
+            }
             Event::KeyframeRequest(_) => {
                 self.want_keyframe = true;
                 self.seen.send(Seen::KeyframeRequest).ok();

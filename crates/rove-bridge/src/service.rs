@@ -34,6 +34,14 @@ pub enum Request {
         console: String,
         game: String,
     },
+    /// Fills in the text box that is open on the console.
+    TypeText {
+        console: String,
+        text: String,
+    },
+    TurnOff {
+        console: String,
+    },
     /// Wakes the console. `session` is any new name, and works in `close` right away.
     Open {
         session: String,
@@ -177,6 +185,14 @@ pub fn request(request: Request) -> Result<Value> {
         Request::Friends => Ok(json!(with_remote(|remote| remote.friends())?)),
         Request::Launch { console, game } => {
             with_remote(|remote| remote.launch(&console, &game))?;
+            Ok(Value::Null)
+        }
+        Request::TypeText { console, text } => {
+            with_remote(|remote| remote.type_text(&console, &text))?;
+            Ok(Value::Null)
+        }
+        Request::TurnOff { console } => {
+            with_remote(|remote| remote.turn_off(&console))?;
             Ok(Value::Null)
         }
         Request::Open { session, console, width, height, small_picture, max_kbps } => open(

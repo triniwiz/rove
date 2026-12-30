@@ -269,5 +269,15 @@ fn lists_friends_and_starts_games() {
         }
         _ => None,
     });
+    remote.type_text("F4001", "halo \"3\"").unwrap();
+    remote.turn_off("F4001").unwrap();
+    let command = || {
+        fake.wait_for("a command", |seen| match seen {
+            Seen::Command { name, parameters } => Some((name, parameters)),
+            _ => None,
+        })
+    };
+    assert_eq!(command(), ("InjectString".into(), r#"{"replacementString":"halo \"3\""}"#.into()));
+    assert_eq!(command(), ("TurnOff".into(), "{}".into()));
     assert!(matches!(remote.launch("F4001", "nope"), Err(Error::Refused(m)) if m == "AppNotInstalled"));
 }

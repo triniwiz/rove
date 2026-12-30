@@ -115,13 +115,28 @@ impl Remote {
 
     /// Starts a game or app. The console has to be on.
     pub fn launch(&self, console_id: &str, game_id: &str) -> Result<()> {
+        let game = json!({ "oneStoreProductId": game_id });
+        self.command(console_id, "Shell", "ActivateApplicationWithOneStoreProductId", game)
+    }
+
+    /// Fills in the text box that is open on the console.
+    pub fn type_text(&self, console_id: &str, text: &str) -> Result<()> {
+        self.command(console_id, "Shell", "InjectString", json!({ "replacementString": text }))
+    }
+
+    /// Turns the console off, or puts it in standby if that's how it is set up.
+    pub fn turn_off(&self, console_id: &str) -> Result<()> {
+        self.command(console_id, "Power", "TurnOff", json!({}))
+    }
+
+    fn command(&self, console_id: &str, kind: &str, command: &str, parameters: Value) -> Result<()> {
         let body = json!({
             "destination": "Xbox",
-            "type": "Shell",
-            "command": "ActivateApplicationWithOneStoreProductId",
+            "type": kind,
+            "command": command,
             "sessionId": uuid(),
             "sourceId": "com.microsoft.smartglass",
-            "parameters": [{ "oneStoreProductId": game_id }],
+            "parameters": [parameters],
             "linkedXboxId": console_id,
         });
         let url = format!("{}/commands", self.endpoints.remote);

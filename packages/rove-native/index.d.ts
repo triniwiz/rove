@@ -79,6 +79,9 @@ export interface Requests {
   friends(): Friend[];
   /** Starts a game on a console that is on. */
   launch(p: { console: string; game: string }): null;
+  /** Fills in the text box that is open on the console. */
+  typeText(p: { console: string; text: string }): null;
+  turnOff(p: { console: string }): null;
   /** `smallPicture` asks for 720p instead of 1440p. */
   open(p: {
     session: string;

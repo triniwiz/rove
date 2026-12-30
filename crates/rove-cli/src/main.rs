@@ -25,6 +25,8 @@ const USAGE: &str = "usage:
   rove xbox friends                    list the account's friends and what they do
   rove xbox games <id>                 list what is installed on a console
   rove xbox launch <id> <game>         start a game on a console that is on
+  rove xbox type <id> <text>           fill in the text box that is open on a console
+  rove xbox off <id>                   turn a console off
   rove xbox stream <id> [file.h264]    show the stream in ffplay, or save the video
 
 Set RUST_LOG=debug for details.";
@@ -40,6 +42,8 @@ fn main() -> ExitCode {
         ["xbox", "games", id] => games(id),
         ["xbox", "friends"] => friends(),
         ["xbox", "launch", id, game] => remote().and_then(|r| Ok(r.launch(id, game)?)),
+        ["xbox", "type", id, text] => remote().and_then(|r| Ok(r.type_text(id, text)?)),
+        ["xbox", "off", id] => remote().and_then(|r| Ok(r.turn_off(id)?)),
         ["xbox", "stream", id] => stream(id, None),
         ["xbox", "stream", id, file] => stream(id, Some(file)),
         _ => {
