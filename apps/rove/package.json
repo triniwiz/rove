@@ -1,0 +1,42 @@
+{
+  "name": "rove",
+  "main": "src/app.ts",
+  "version": "1.0.0",
+  "private": true,
+  "dependencies": {
+    "@nativescript/canvas-gamepad": "file:../../vendor/nativescript-canvas-gamepad-3.1.0-vibration.1.tgz",
+    "@nativescript/core": "https://pkg.pr.new/@nativescript/core@18eeb33",
+    "@rove/native": "file:../../packages/rove-native",
+    "@triniwiz/nativescript-masonkit": "1.0.0-rc.16",
+    "@triniwiz/nativescript-webrtc": "file:../../vendor/triniwiz-nativescript-webrtc-1.3.0-layer.2.tgz",
+    "nativescript-vue": "3.1.3"
+  },
+  "devDependencies": {
+    "@nativescript/android": "9.2.1-next.2026-12-23-51376665294",
+    "@nativescript/ios": "9.2.2-next.2026-12-30-52649291875",
+    "@nativescript/linux": "0.1.0-beta.0",
+    "@nativescript/tailwind": "~4.0.10",
+    "@nativescript/types": "~9.2.1",
+    "@nativescript/vite": "https://pkg.pr.new/@nativescript/vite@18eeb33",
+    "@nativescript/webpack": "https://pkg.pr.new/@nativescript/webpack@18eeb33",
+    "@nativescript/windows": "1.0.0-beta.43",
+    "@nativescript/xbox": "0.1.0-alpha.11",
+    "@types/node": "~26.5.0",
+    "@vitejs/plugin-vue": "^6.0.9",
+    "@vitejs/plugin-vue-jsx": "^5.1.6",
+    "nativescript": "9.1.3-dev.2026-12-30-52646302199",
+    "tailwindcss": "^4.3.3",
+    "typescript": "^6.0.3",
+    "vue-tsc": "^3.3.11"
+  },
+  "overrides": {
+    "@nativescript/core": "https://pkg.pr.new/@nativescript/core@18eeb33"
+  },
+  "scripts": {
+    "windows": "ns run windows",
+    "linux": "ns run linux",
+    "ios": "ns run ios",
+    "android": "ns run android",
+    "clean": "ns clean"
+  }
+}

@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Project>
+  <PropertyGroup>
+    <_RoveArch Condition="'$(NSLibPlatform)' != ''">$(NSLibPlatform)</_RoveArch>
+    <_RoveArch Condition="'$(_RoveArch)' == '' and ('$(Platform)' == 'ARM64' or '$(Platform)' == 'arm64')">arm64</_RoveArch>
+    <!-- x64 when $(Platform) is unset/AnyCPU during evaluation. -->
+    <_RoveArch Condition="'$(_RoveArch)' == '' or '$(_RoveArch)' == 'x86_64'">x64</_RoveArch>
+    <_RoveModule>$(MSBuildThisFileDirectory)$(_RoveArch)\rove.node</_RoveModule>
+  </PropertyGroup>
+
+  <!-- An explicit Copy: with EnableMsixTooling, Content items do not reliably reach $(OutDir). -->
+  <Target Name="CopyRoveNative" AfterTargets="Build">
+    <Warning Text="[@rove/native] No native module at $(_RoveModule); build it with scripts/build-napi.sh." Condition="!Exists('$(_RoveModule)')" />
+    <Copy SourceFiles="$(_RoveModule)" DestinationFolder="$(OutDir)" SkipUnchangedFiles="true" Condition="Exists('$(_RoveModule)')" />
+  </Target>
+</Project>

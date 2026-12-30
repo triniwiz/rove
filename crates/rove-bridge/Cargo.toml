@@ -1,0 +1,24 @@
+[package]
+name = "rove-bridge"
+description = "The Rust core as the app sees it: two functions that take and return JSON."
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[lib]
+crate-type = ["rlib", "staticlib", "cdylib"]
+
+[dependencies]
+rove-core.workspace = true
+rove-xbox.workspace = true
+log.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+
+[target.'cfg(target_vendor = "apple")'.dependencies]
+security-framework = "3"
+
+[target.'cfg(target_os = "android")'.dependencies]
+jni = "0.21"
+
+[dev-dependencies]

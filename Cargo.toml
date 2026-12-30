@@ -1,0 +1,39 @@
+[workspace]
+resolver = "2"
+members = ["crates/*"]
+exclude = ["crates/vendor"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[workspace.dependencies]
+rove-core = { path = "crates/rove-core" }
+rove-xbox = { path = "crates/rove-xbox" }
+log = "0.4"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+thiserror = "2"
+
+# Dependencies' debug info is most of a dev build's size.
+[profile.dev]
+debug = "line-tables-only"
+
+[profile.dev.package."*"]
+debug = false
+opt-level = 2
+
+[profile.release]
+lto = "thin"
+strip = "debuginfo"
+
+# For Node-API modules: a panic must reach catch_unwind, not end the app.
+[profile.release-napi]
+inherits = "release"
+panic = "unwind"
+
+[patch.crates-io]
+# NativeScript Windows exports Node-API from nativescript.dll, which only this copy (from
+# NativeScript/canvas) looks in.
+napi-sys = { path = "crates/vendor/napi-sys" }

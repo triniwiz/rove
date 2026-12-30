@@ -1,0 +1,182 @@
+<script lang="ts" setup>
+import { computed, onMounted, ref, watch, $navigateTo } from 'nativescript-vue';
+import { Utils } from '@nativescript/core';
+import type { Console } from '@rove/native';
+import {
+  cancelSignIn,
+  consoles,
+  copied,
+  copyCode,
+  error,
+  loadConsoles,
+  loading,
+  signedIn,
+  signIn,
+  signInCode,
+  signOut,
+} from '../lib/account';
+import { lastConsole, modelOf, powerOf, POWER_TEXT } from '../lib/consoles';
+import { watchNavigation } from '../lib/gamepads';
+import { developmentAutoplay, developmentSignIn } from '../lib/services';
+import ConsoleArt from './ConsoleArt.vue';
+import Friends from './Friends.vue';
+import Games from './Games.vue';
+import Settings from './Settings.vue';
+import Stream from './Stream.vue';
+
+const POWER_COLORS = { on: 'bg-emerald-500', standby: 'bg-amber-500', off: 'bg-slate-400' };
+const focused = ref(0);
+const controller = ref(false);
+let stopNavigation: (() => void) | null = null;
+
+const list = computed(() =>
+  (consoles.value ?? [])
+    .map((c) => {
+      const model = modelOf(c);
+      const power = powerOf(c);
+      return {
+        console: c,
+        name: c.deviceName || model.name,
+        model: model.name,
+        shape: model.shape,
+        power,
+        status: POWER_TEXT[power],
+        last: c.serverId === lastConsole.value,
+      };
+    })
+    .sort((a, b) => Number(b.last) - Number(a.last)),
+);
+watch(list, () => (focused.value = 0));
+
+onMounted(async () => {
+  if (developmentSignIn()) {
+    await signIn();
+    developmentAutoplay() && consoles.value?.[0] && play(consoles.value[0]);
+  } else if (signedIn.value) {
+    await loadConsoles();
+  }
+});
+
+function watchController() {
+  stopNavigation ??= watchNavigation({
+    onConnected: (connected) => (controller.value = connected),
+    onKeyboard: () => (controller.value = true),
+    onMove: (dx, dy) => (focused.value = Math.max(0, Math.min(list.value.length - 1, focused.value + dx + dy))),
+    onAccept: () => {
+      const item = signedIn.value && list.value[focused.value];
+      item && play(item.console);
+    },
+    onMore: () => {
+      const item = signedIn.value && list.value[focused.value];
+      item && openGames(item.console);
+    },
+    onOther: () => signedIn.value && openFriends(),
+  });
+}
+
+function ignoreController() {
+  stopNavigation?.();
+  stopNavigation = null;
+}
+
+function openFriends() {
+  ignoreController();
+  $navigateTo(Friends);
+}
+
+function openSettings() {
+  ignoreController();
+  $navigateTo(Settings);
+}
+
+function openGames(console: Console) {
+  ignoreController();
+  $navigateTo(Games, { props: { console } });
+}
+
+function play(console: Console) {
+  ignoreController();
+  $navigateTo(Stream, { props: { console } });
+}
+</script>
+
+<template>
+  <Frame>
+    <Page actionBarHidden="true" @navigatedTo="watchController" @navigatingFrom="ignoreController">
+      <Scroll>
+        <main class="mx-auto flex w-full max-w-5xl flex-col gap-6 px-5 py-8">
+          <header class="flex flex-row items-center gap-4">
+            <h1 class="flex-1 text-4xl font-bold text-slate-900 dark:text-white">Rove</h1>
+            <button v-if="signedIn" class="btn btn-quiet" @tap="openFriends">{{ controller ? 'Friends (Y)' : 'Friends' }}</button>
+            <button v-if="signedIn" class="btn btn-quiet" @tap="openSettings">Settings</button>
+            <button v-if="signedIn" class="btn btn-quiet" @tap="signOut">Sign out</button>
+          </header>
+
+          <p v-if="error" class="card text-base text-red-600 dark:text-red-400">{{ error }}</p>
+
+          <section v-if="signInCode" class="card flex flex-col items-start gap-4">
+            <h2 class="text-2xl font-bold text-slate-900 dark:text-white">Enter this code</h2>
+            <p class="text-base text-slate-600 dark:text-slate-400">
+              Open {{ signInCode.verificationUri }} on any device, and sign in with the account you use on your Xbox.
+            </p>
+            <div class="flex flex-row flex-wrap items-center gap-4">
+              <span class="text-5xl font-bold text-emerald-600 dark:text-emerald-400">{{ signInCode.userCode }}</span>
+              <button class="btn btn-quiet" @tap="copyCode">{{ copied ? 'Copied' : 'Copy' }}</button>
+            </div>
+            <div class="flex flex-row flex-wrap gap-3">
+              <button class="btn btn-main" @tap="Utils.openUrl(signInCode.verificationUri)">Open the page</button>
+              <button class="btn btn-quiet" @tap="cancelSignIn">Cancel</button>
+            </div>
+          </section>
+
+          <section v-else-if="!signedIn" class="card flex flex-col items-start gap-4">
+            <h2 class="text-2xl font-bold text-slate-900 dark:text-white">Play your Xbox from here</h2>
+            <p class="text-base text-slate-600 dark:text-slate-400">
+              On the console, turn on Settings › Devices &amp; connections › Remote features. Then sign in with the same
+              Microsoft account.
+            </p>
+            <button class="btn btn-main" :isEnabled="!loading" @tap="signIn">
+              {{ loading ? 'One moment…' : 'Sign in' }}
+            </button>
+          </section>
+
+          <section v-else class="flex flex-col gap-4">
+            <div class="flex flex-row items-center gap-3">
+              <h2 class="flex-1 text-2xl font-bold text-slate-900 dark:text-white">Your consoles</h2>
+              <button class="btn btn-quiet" :isEnabled="!loading" @tap="loadConsoles">
+                {{ loading ? 'Looking…' : 'Refresh' }}
+              </button>
+            </div>
+            <p v-if="consoles && !list.length" class="card text-base text-slate-600 dark:text-slate-400">
+              No consoles found. Turn on Remote features on your Xbox, and check that it uses this account.
+            </p>
+            <div class="grid grid-cols-[repeat(auto-fill,minmax(280,1fr))] gap-4">
+              <article
+                v-for="(item, i) in list"
+                :key="item.console.serverId"
+                class="flex flex-col gap-4 rounded-3xl border-2 bg-white p-4 dark:bg-slate-900"
+                :class="controller && i === focused ? 'border-emerald-500' : 'border-slate-200 dark:border-slate-800'"
+              >
+                <ConsoleArt :shape="item.shape" :on="item.power === 'on'" @tap="play(item.console)" />
+                <div class="flex flex-col gap-1 px-2">
+                  <span class="eyebrow">{{ item.last ? `${item.model} · Last played` : item.model }}</span>
+                  <h3 class="text-xl font-semibold text-slate-900 dark:text-white">{{ item.name }}</h3>
+                  <div class="flex flex-row items-center gap-2">
+                    <div class="size-2 rounded-full" :class="POWER_COLORS[item.power]" />
+                    <span class="text-sm text-slate-600 dark:text-slate-400">{{ item.status }}</span>
+                  </div>
+                </div>
+                <div class="flex flex-row gap-3">
+                  <button class="btn flex-1" :class="item.power === 'off' ? 'btn-quiet' : 'btn-main'" @tap="play(item.console)">
+                    {{ item.power === 'standby' ? 'Wake and play' : 'Play' }}
+                  </button>
+                  <button class="btn btn-quiet" @tap="openGames(item.console)">{{ controller && i === focused ? 'Games (X)' : 'Games' }}</button>
+                </div>
+              </article>
+            </div>
+          </section>
+        </main>
+      </Scroll>
+    </Page>
+  </Frame>
+</template>

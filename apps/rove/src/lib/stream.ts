@@ -1,0 +1,383 @@
+import { ref, shallowRef } from 'nativescript-vue';
+import { MediaStream, RTCPeerConnection, RTCRtpReceiver } from '@triniwiz/nativescript-webrtc';
+import type { RTCDataChannel } from '@triniwiz/nativescript-webrtc';
+import { call, request, RoveError, type Console, type Talk } from '@rove/native';
+import { describe } from './account';
+import { rumble, stopRumble, watchGamepads, type GamepadHandlers, type GamepadWatch } from './gamepads';
+import { QUALITIES, settings } from './settings';
+import { keepAwake, preparePlayback } from './device';
+
+const SIZE = { width: 1920, height: 1080 };
+const CONNECT_TIMEOUT_MS = 30_000;
+/** Enough for local addresses and one STUN answer. */
+const GATHERING_TIMEOUT_MS = 2_000;
+/** A picture takes at least one packet, and there are 30 or more a second. */
+const MIN_PACKETS_PER_SECOND = 10;
+/** H.264 Main, Constrained Baseline, Baseline: best first. */
+const PROFILES = ['4d', '42e', '420'];
+
+export type StreamState = 'waking' | 'connecting' | 'streaming' | 'reconnecting' | 'ended';
+
+export interface Stats {
+  fps: number;
+  mbps: number;
+  size: string;
+  bufferMs: number;
+  roundTripMs: number | null;
+  lost: number;
+  /** Seconds without a picture from the console. */
+  stalledFor: number;
+}
+
+let sessions = 0;
+
+/** How long a console may be gone before starting over. Short drops mend by themselves. */
+const RESTART_AFTER_MS = 20_000;
+/** How long to keep starting over. */
+const GIVE_UP_AFTER_MS = 180_000;
+const RESTART_PAUSE_MS = 2_000;
+
+type MenuHandlers = Pick<GamepadHandlers, 'onMenu' | 'isPaused'>;
+
+/** One stream at a time, started over when the console was gone for too long. */
+export function useStream(console_: Console, menu: MenuHandlers) {
+  const state = ref<StreamState>('waking');
+  const error = ref('');
+  const media = shallowRef<MediaStream | null>(null);
+  const stats = ref<Stats | null>(null);
+
+  let attempt: Attempt | null = null;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  /** When the console was lost, until it's back. */
+  let lostAt = 0;
+  let stopped = false;
+
+  function start() {
+    clearTimeout(timer);
+    stopped = false;
+    error.value = '';
+    stats.value = null;
+    if (!lostAt) {
+      state.value = 'waking';
+    }
+    const current: Attempt = startAttempt(console_, menu, {
+      onState(next) {
+        if (current !== attempt) {
+          return;
+        }
+        if (next === 'streaming') {
+          lostAt = 0;
+          clearTimeout(timer);
+        } else if (next === 'reconnecting') {
+          lostAt = Date.now();
+          timer = setTimeout(() => restart(), RESTART_AFTER_MS);
+        } else if (lostAt) {
+          return;
+        }
+        state.value = next;
+      },
+      onMedia: (stream) => current === attempt && (media.value = stream),
+      onStats: (value) => current === attempt && (stats.value = value),
+      onEnd(message, canRetry) {
+        if (current !== attempt) {
+          return;
+        }
+        if (canRetry && (lostAt || state.value === 'streaming')) {
+          restart(message);
+        } else {
+          finish(message);
+        }
+      },
+    });
+    attempt = current;
+  }
+
+  function restart(message = "Couldn't reach the console again") {
+    clearTimeout(timer);
+    lostAt ||= Date.now();
+    drop();
+    if (Date.now() - lostAt > GIVE_UP_AFTER_MS) {
+      finish(message);
+      return;
+    }
+    console.log(`stream: starting over (${message})`);
+    state.value = 'reconnecting';
+    timer = setTimeout(start, RESTART_PAUSE_MS);
+  }
+
+  function drop() {
+    const old = attempt;
+    attempt = null;
+    old?.stop();
+  }
+
+  function finish(message = '') {
+    if (stopped) {
+      return;
+    }
+    stopped = true;
+    lostAt = 0;
+    clearTimeout(timer);
+    drop();
+    media.value = null;
+    error.value = message;
+    state.value = 'ended';
+  }
+
+  start();
+  return { state, error, media, stats, pressHome: () => attempt?.pressHome(), retry: start, stop: () => finish() };
+}
+
+interface Attempt {
+  pressHome(): void;
+  stop(): void;
+}
+
+interface AttemptHandlers {
+  onState(state: StreamState): void;
+  onMedia(media: MediaStream): void;
+  onStats(stats: Stats): void;
+  onEnd(message: string, canRetry: boolean): void;
+}
+
+function startAttempt(console_: Console, menu: MenuHandlers, handlers: AttemptHandlers): Attempt {
+  const session = `xbox-${++sessions}`;
+  const channels = new Map<string, RTCDataChannel>();
+  const cleanups: (() => void)[] = [];
+  let state: StreamState = 'waking';
+  let pc: RTCPeerConnection | null = null;
+  let gamepads: GamepadWatch | null = null;
+  let ended = false;
+
+  function setState(next: StreamState) {
+    state = next;
+    handlers.onState(next);
+  }
+
+  /** Sends what the Rust core wants to say, and does what the console asked. */
+  function talk({ send, event }: Talk) {
+    for (const { channel, text, bytes } of send) {
+      const target = channels.get(channel);
+      if (target?.readyState === 'open') {
+        target.send(text ?? new Uint8Array(bytes!));
+      }
+    }
+    if (event?.type === 'rumble') {
+      rumble(event);
+    }
+  }
+
+  function stop() {
+    if (ended) {
+      return;
+    }
+    ended = true;
+    cleanups.forEach((clean) => clean());
+    pc?.close();
+    call('close', { session });
+  }
+
+  function end(e: unknown) {
+    if (ended) {
+      return;
+    }
+    const message = describe(e);
+    console.log(`stream: ended ${message}`);
+    stop();
+    handlers.onEnd(message, !(e instanceof RoveError && e.signedOut));
+  }
+
+  async function connect() {
+    const { smallPicture, maxKbps } = QUALITIES[settings.quality];
+    const { stunServer } = await request('open', {
+      session,
+      console: console_.serverId,
+      ...SIZE,
+      smallPicture,
+      maxKbps,
+    });
+    if (ended) {
+      return;
+    }
+    setState('connecting');
+    preparePlayback();
+
+    const connection = (pc = new RTCPeerConnection({
+      iceServers: stunServer ? [{ urls: `stun:${stunServer}` }] : [],
+    }));
+    const stream = new MediaStream();
+    connection.ontrack = ({ track }) => {
+      stream.addTrack(track);
+      if (track.kind === 'video') {
+        handlers.onMedia(stream);
+      }
+    };
+    connection.addTransceiver('audio', { direction: 'recvonly' });
+    preferH264(connection.addTransceiver('video', { direction: 'recvonly' }));
+
+    for (const { label, protocol } of call('channels')) {
+      const channel = connection.createDataChannel(label, { ordered: true, protocol });
+      channels.set(label, channel);
+      channel.onopen = () => !ended && talk(call('opened', { session, channel: label }));
+      channel.onmessage = ({ data }) => {
+        if (ended) {
+          return;
+        }
+        const body = typeof data === 'string' ? { text: data } : { bytes: Array.from(new Uint8Array(data)) };
+        talk(call('received', { session, channel: label, ...body }));
+      };
+    }
+
+    const candidates: string[] = [];
+    const gathered = new Promise<void>((resolve) => {
+      connection.onicecandidate = ({ candidate }) => {
+        if (candidate?.candidate) {
+          candidates.push(candidate.candidate);
+        } else {
+          resolve();
+        }
+      };
+      setTimeout(resolve, GATHERING_TIMEOUT_MS);
+    });
+    const connected = watchConnection(connection);
+
+    await connection.setLocalDescription(await connection.createOffer());
+    await gathered;
+    const answer = await request('exchange', {
+      session,
+      sdp: withoutPlayoutDelay(connection.localDescription!.sdp!),
+      candidates,
+    });
+    if (ended) {
+      return;
+    }
+    await connection.setRemoteDescription({ type: 'answer', sdp: answer.sdp });
+    for (const candidate of answer.candidates) {
+      await connection.addIceCandidate({ candidate, sdpMid: '0', sdpMLineIndex: 0 });
+    }
+    await connected;
+    if (ended) {
+      return;
+    }
+
+    setState('streaming');
+    gamepads = watchGamepads({
+      onState: (pad) => talk(call('gamepad', { session, pad })),
+      onRemoved: (index) => talk(call('gamepadRemoved', { session, index })),
+      ...menu,
+    });
+    cleanups.push(keepAwake(), stopRumble, watchStats(connection, handlers.onStats), gamepads.stop);
+  }
+
+  /** Resolves once connected, and from then on follows the connection. */
+  function watchConnection(connection: RTCPeerConnection) {
+    return new Promise<void>((resolve, reject) => {
+      const timer = setTimeout(() => reject(new Error("Couldn't reach the console")), CONNECT_TIMEOUT_MS);
+      cleanups.push(() => clearTimeout(timer));
+      connection.oniceconnectionstatechange = () => console.log(`stream: ice ${connection.iceConnectionState}`);
+      connection.onconnectionstatechange = () => {
+        console.log(`stream: ${connection.connectionState}`);
+        switch (connection.connectionState) {
+          case 'connected':
+            clearTimeout(timer);
+            if (state === 'reconnecting') {
+              setState('streaming');
+            }
+            resolve();
+            break;
+          case 'disconnected':
+            if (state === 'streaming') {
+              setState('reconnecting');
+            }
+            break;
+          case 'failed':
+            reject(new Error("Couldn't reach the console"));
+            if (state !== 'connecting') {
+              end(new Error('The connection to the console was lost'));
+            }
+            break;
+        }
+      };
+    });
+  }
+
+  connect().catch(end);
+
+  return { pressHome: () => gamepads?.pressHome(), stop };
+}
+
+function preferH264(transceiver: ReturnType<RTCPeerConnection['addTransceiver']>) {
+  const codecs = RTCRtpReceiver.getCapabilities('video')?.codecs ?? [];
+  const isH264 = (c: { mimeType: string }) => c.mimeType.toLowerCase() === 'video/h264';
+  const rank = (c: { sdpFmtpLine?: string }) => {
+    const profile = /profile-level-id=(\w+)/i.exec(c.sdpFmtpLine ?? '')?.[1].toLowerCase() ?? '';
+    const i = PROFILES.findIndex((p) => profile.startsWith(p));
+    return i < 0 ? PROFILES.length : i;
+  };
+  const h264 = codecs.filter(isH264).sort((a, b) => rank(a) - rank(b));
+  if (!h264.length) {
+    throw new Error("This device can't play H.264 video");
+  }
+  // Resends and error correction are listed as codecs too.
+  const repair = codecs.filter((c) => /\/(rtx|red|ulpfec|flexfec-03)$/i.test(c.mimeType));
+  transceiver.setCodecPreferences([...h264, ...repair]);
+}
+
+/**
+ * Consoles ask for no playout delay, and WebRTC then gives pictures no time to be shown at. When one has
+ * a time all the same, often the first, it takes every later one for late and drops it. Not offering the
+ * extension avoids that, for about 14 ms of buffering.
+ */
+function withoutPlayoutDelay(sdp: string) {
+  return sdp.replace(/a=extmap:.*playout-delay\r\n/g, '');
+}
+
+function watchStats(pc: RTCPeerConnection, report: (stats: Stats) => void) {
+  let last: any = null;
+  let lastPair: any = null;
+  let stalledFor = 0;
+  const timer = setInterval(async () => {
+    let video: any;
+    let pair: any;
+    (await pc.getStats()).forEach((s: any) => {
+      if (s.type === 'inbound-rtp' && s.kind === 'video') {
+        video = s;
+      } else if (s.type === 'candidate-pair' && s.nominated && s.state === 'succeeded') {
+        pair = s;
+      }
+    });
+    if (!video) {
+      return;
+    }
+    if (last) {
+      const seconds = (video.timestamp - last.timestamp) / 1000 || 1;
+      const packets = video.packetsReceived - last.packetsReceived;
+      const stalled = packets / seconds < MIN_PACKETS_PER_SECOND;
+      if (stalled || stalledFor) {
+        const change = (name: string) => (pair?.[name] ?? 0) - (lastPair?.[name] ?? 0);
+        console.log(
+          `stream: ${stalled ? 'stalled' : 'resumed'} packets=${packets} total=${video.packetsReceived} bytes=${video.bytesReceived}` +
+            ` lost=${video.packetsLost} nack=${video.nackCount} pli=${video.pliCount} keyframes=${video.keyFramesDecoded}` +
+            ` dropped=${video.framesDropped} pair=${pair?.id} switched=${pair?.id !== lastPair?.id}` +
+            ` rtt=${pair?.currentRoundTripTime} answers=${change('responsesReceived')} asked=${change('requestsReceived')}` +
+            ` in=${change('bytesReceived')} out=${change('bytesSent')}`,
+        );
+      }
+      stalledFor = stalled ? stalledFor + seconds : 0;
+      const emitted = video.jitterBufferEmittedCount - last.jitterBufferEmittedCount;
+      report({
+        fps: Math.round((video.framesDecoded - last.framesDecoded) / seconds),
+        mbps: ((video.bytesReceived - last.bytesReceived) * 8) / seconds / 1e6,
+        size: `${video.frameWidth ?? 0}×${video.frameHeight ?? 0}`,
+        bufferMs: emitted ? ((video.jitterBufferDelay - last.jitterBufferDelay) / emitted) * 1000 : 0,
+        roundTripMs: pair?.currentRoundTripTime != null ? pair.currentRoundTripTime * 1000 : null,
+        // Late packets count as found again, sometimes twice.
+        lost: Math.max(0, video.packetsLost ?? 0),
+        stalledFor,
+      });
+    }
+    last = video;
+    lastPair = pair;
+  }, 1000);
+  return () => clearInterval(timer);
+}

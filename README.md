@@ -1,0 +1,87 @@
+# Rove
+
+A remote play client. The app is NativeScript (Vue and MasonKit), and the protocols are written in Rust.
+
+| Source | Status |
+| --- | --- |
+| Xbox | In progress |
+| PlayStation, PC, Switch | Planned |
+
+Rove runs on iOS and Mac Catalyst. It streams at up to 1440p, lists the account's friends and the console's
+games, starts games, and reconnects by itself after short network drops. On Apple systems a keyboard works as a
+controller.
+
+## Layout
+
+| Path | |
+| --- | --- |
+| `apps/rove/` | The app. `src/lib/stream.ts` runs a stream. |
+| `packages/rove-native/` | The NativeScript plugin that loads the Rust core. |
+| `crates/rove-core/` | Types and the `Session` trait that every backend shares. |
+| `crates/rove-xbox/` | Xbox: sign-in, consoles, signalling, and the data channel protocol. |
+| `crates/rove-bridge/` | The core as the app sees it: `call` and `request`, which pass JSON. |
+| `crates/rove-napi/` | The bridge as `rove.node`, for Windows, Linux and Xbox. |
+| `crates/rove-cli/` | `rove`, for trying a backend without the app. |
+| `crates/fake-xbox/` | A stand-in for Microsoft's services and a console. |
+| `crates/vendor/napi-sys/` | From NativeScript/canvas: finds Node-API in `nativescript.dll`. |
+
+## How an Xbox stream works
+
+1. Rust signs in, wakes the console and exchanges WebRTC descriptions with it.
+2. `@triniwiz/nativescript-webrtc` carries the stream, decodes and shows the video, and plays the audio.
+3. `@nativescript/canvas-gamepad` reads controllers. Rust turns their state into the console's format,
+   and the app sends that over a data channel. The console's rumble comes back the same way.
+
+Video and audio never pass through JavaScript or the bridge. The command-line client uses str0m in
+place of the WebRTC plugin, so it runs without NativeScript.
+
+Rove uses the same service as xbox.com's own player. Microsoft doesn't offer it to other apps, so it could
+stop working at any time.
+
+## Building
+
+The app needs the native library for the platform it runs on:
+
+```bash
+scripts/build-ios.sh        # on macOS
+scripts/build-android.sh    # needs the Android NDK
+scripts/build-napi.sh       # on Windows or Linux, for that platform; `xbox` as argument on Windows
+cd apps/rove && npm install --force && npm run ios
+```
+
+On a Mac, `scripts/run-catalyst.sh` builds the same app for Mac Catalyst and opens it. The NativeScript
+CLI can't build for Catalyst, so the script has it prepare the project and leaves the build to Xcode.
+
+`vendor/` holds builds of `@nativescript/canvas-gamepad` with vibration and `@triniwiz/nativescript-webrtc`
+with a video view that shows every frame, until releases have them.
+
+## Controls
+
+Holding View and Menu for a second opens Rove's menu during a stream, and so does Escape. Its Xbox button
+opens the guide where the system keeps that button to itself. Settings lists the keys.
+
+## Trying it
+
+With an Xbox (turn on Settings > Devices & connections > Remote features first):
+
+```bash
+cargo run --release -p rove-cli -- xbox login
+cargo run --release -p rove-cli -- xbox consoles
+cargo run --release -p rove-cli -- xbox friends
+cargo run --release -p rove-cli -- xbox games <console id>
+cargo run --release -p rove-cli -- xbox launch <console id> <game id>    # starts it on the console
+cargo run --release -p rove-cli -- xbox stream <console id>    # needs ffplay
+```
+
+Without one, `fake-xbox` streams a test picture and prints the input it gets. It needs ffmpeg:
+
+```bash
+cargo run --release -p fake-xbox    # or: ... -- 127.0.0.1 7780 120 2560x1440, for 120 fps at 1440p
+SIMCTL_CHILD_ROVE_SERVICES=http://127.0.0.1:7780 SIMCTL_CHILD_ROVE_AUTOPLAY=1 \
+  xcrun simctl launch booted org.nativescript.rove
+```
+
+With `ROVE_AUTOPLAY=1` the app signs in there and starts streaming by itself; with `list` it stops at
+the list of consoles. Both variables only work in development builds on iOS and Mac Catalyst.
+
+`cargo test --workspace` runs the client against the same stand-in, including packet loss.

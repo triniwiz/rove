@@ -1,0 +1,67 @@
+import { Application, knownFolders, Utils } from '@nativescript/core';
+
+/** The app's private directory. On a Mac, the documents folder is the user's own. */
+export function dataDirectory(): string {
+  if (__APPLE__ && NSProcessInfo.processInfo.macCatalystApp) {
+    const support = NSSearchPathForDirectoriesInDomains(
+      NSSearchPathDirectory.ApplicationSupportDirectory,
+      NSSearchPathDomainMask.UserDomainMask,
+      true,
+    ).firstObject;
+    return `${support}/${NSBundle.mainBundle.bundleIdentifier}`;
+  }
+  return knownFolders.documents().path;
+}
+
+export function copyText(text: string) {
+  if (__APPLE__) {
+    // Core's helper gives it a type that Mac apps don't paste.
+    UIPasteboard.generalPasteboard.string = text;
+  } else {
+    Utils.copyToClipboard(text);
+  }
+}
+
+/** Keeps the screen on, until the returned function is called. */
+export function keepAwake(): () => void {
+  if (__APPLE__) {
+    UIApplication.sharedApplication.idleTimerDisabled = true;
+    return () => (UIApplication.sharedApplication.idleTimerDisabled = false);
+  }
+  if (__ANDROID__) {
+    const window = Application.android.foregroundActivity?.getWindow();
+    const flag = android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON;
+    window?.addFlags(flag);
+    return () => window?.clearFlags(flag);
+  }
+  return () => {};
+}
+
+/**
+ * Asks the system to leave the Xbox, View and Menu buttons to the app, or to use them again. Otherwise the
+ * Xbox button opens the system's own game menu.
+ */
+export function claimSystemButtons(claim: boolean) {
+  if (!__APPLE__) {
+    return;
+  }
+  const state = claim ? GCSystemGestureState.Disabled : GCSystemGestureState.Enabled;
+  const controllers = GCController.controllers();
+  for (let i = 0; i < controllers.count; i++) {
+    const pad = controllers.objectAtIndex(i).extendedGamepad;
+    for (const button of [pad?.buttonHome, pad?.buttonOptions, pad?.buttonMenu]) {
+      if (button) {
+        button.preferredSystemGestureState = state;
+      }
+    }
+  }
+}
+
+/** Call before connecting: WebRTC plays through the phone's earpiece unless told otherwise. */
+export function preparePlayback() {
+  if (__APPLE__) {
+    const config = RTCAudioSessionConfiguration.webRTCConfiguration();
+    config.categoryOptions = AVAudioSessionCategoryOptions.DefaultToSpeaker | AVAudioSessionCategoryOptions.AllowBluetoothA2DP;
+    RTCAudioSessionConfiguration.setWebRTCConfiguration(config);
+  }
+}

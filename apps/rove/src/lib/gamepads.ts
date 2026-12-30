@@ -1,0 +1,293 @@
+import { getGamepads, type Gamepad } from '@nativescript/canvas-gamepad';
+import type { Pad, StreamEvent } from '@rove/native';
+import { claimSystemButtons } from './device';
+import { readKeyboard, type Keys } from './keyboard';
+import { settings } from './settings';
+
+/** Often enough that polling adds little to the delay. */
+const INTERVAL_MS = 4;
+const VIEW = 8;
+const MENU = 9;
+const HOME = 16;
+const MENU_HOLD_MS = 1000;
+const HOME_PRESS_MS = 150;
+
+export interface GamepadHandlers {
+  onState(pad: Pad): void;
+  onRemoved(index: number): void;
+  /** View and Menu were held together, or Escape was pressed. */
+  onMenu(): void;
+  /** The app's own menu has the controllers, and the console shouldn't notice. */
+  isPaused(): boolean;
+}
+
+export interface GamepadWatch {
+  /** Presses and lets go of the Xbox button, which not every controller has or passes on. */
+  pressHome(): void;
+  stop(): void;
+}
+
+/** The longest effect that the Gamepad API allows. */
+const MAX_RUMBLE_MS = 5000;
+
+/** Runs a controller's motors as the console asks, until its next request or for the given time. */
+export function rumble(event: Extract<StreamEvent, { type: 'rumble' }>) {
+  const actuator = getGamepads()[event.gamepad]?.vibrationActuator;
+  if (!actuator) {
+    return;
+  }
+  const { lowFrequency, highFrequency, leftTrigger, rightTrigger, durationMs } = event;
+  if (!settings.rumble || !durationMs || !(lowFrequency || highFrequency || leftTrigger || rightTrigger)) {
+    actuator.reset();
+    return;
+  }
+  const type = actuator.effects.includes('trigger-rumble') ? 'trigger-rumble' : 'dual-rumble';
+  actuator
+    .playEffect(type, {
+      duration: Math.min(durationMs, MAX_RUMBLE_MS),
+      strongMagnitude: lowFrequency * settings.rumble,
+      weakMagnitude: highFrequency * settings.rumble,
+      leftTrigger: leftTrigger * settings.rumble,
+      rightTrigger: rightTrigger * settings.rumble,
+    })
+    .catch((e) => console.warn(`rumble: ${e}`));
+}
+
+export function stopRumble() {
+  getGamepads().forEach((pad) => pad?.vibrationActuator?.reset());
+}
+
+function read(pad: Gamepad): Pad {
+  return { index: pad.index, buttons: pad.buttons.map((b) => b.value), axes: pad.axes.slice(0, 4) };
+}
+
+/** Gives each button the value of the one that the settings use for it. */
+function mapped(pad: Pad): Pad {
+  return { ...pad, buttons: settings.buttons.map((source) => pad.buttons[source] ?? 0) };
+}
+
+/** Adds the keys to what the controller does. */
+function withKeys(pad: Pad, keys: Keys): Pad {
+  return {
+    index: pad.index,
+    buttons: keys.buttons.map((value, i) => Math.max(value, pad.buttons[i] ?? 0)),
+    axes: pad.axes.map((value, i) => keys.axes[i] || value),
+  };
+}
+
+function same(a: number[], b: number[]) {
+  return a.length === b.length && a.every((v, i) => v === b[i]);
+}
+
+const idle = (index: number): Pad => ({ index, buttons: new Array(HOME + 1).fill(0), axes: [0, 0, 0, 0] });
+
+/** Reports controllers when they change. */
+export function watchGamepads(handlers: GamepadHandlers): GamepadWatch {
+  const last = new Map<number, Pad>();
+  const held = new Map<number, number>();
+  /** What was pressed in the app's menu stays there until it's let go. */
+  const blocked = new Set<number>();
+  let homeUntil = 0;
+  /** The keyboard or the screen stands in for the first controller when there is none. */
+  let standIn = false;
+  let escaped = false;
+
+  function report(pad: Pad) {
+    if (pad.index === 0 && Date.now() < homeUntil) {
+      pad.buttons[HOME] = 1;
+    }
+    const previous = last.get(pad.index);
+    if (!previous || !same(previous.buttons, pad.buttons) || !same(previous.axes, pad.axes)) {
+      last.set(pad.index, pad);
+      handlers.onState(pad);
+    }
+  }
+
+  const timer = setInterval(() => {
+    const pads = getGamepads();
+    for (const index of [...last.keys()]) {
+      if (!pads[index] && !(index === 0 && standIn)) {
+        last.delete(index);
+        blocked.delete(index);
+        held.delete(index);
+        handlers.onRemoved(index);
+      }
+    }
+    const keys = readKeyboard();
+    standIn ||= !!keys && !pads[0];
+    if (keys?.escape && !escaped) {
+      handlers.onMenu();
+    }
+    escaped = !!keys?.escape;
+
+    const present = pads.map((pad, index) => (pad ? read(pad) : index === 0 && standIn ? idle(0) : null));
+    for (const raw of present) {
+      if (!raw) {
+        continue;
+      }
+      if (!last.has(raw.index)) {
+        claimSystemButtons(true);
+      }
+      if (raw.buttons[VIEW] > 0.5 && raw.buttons[MENU] > 0.5) {
+        const since = held.get(raw.index) ?? Date.now();
+        held.set(raw.index, since);
+        if (Date.now() - since >= MENU_HOLD_MS) {
+          held.set(raw.index, Infinity);
+          handlers.onMenu();
+        }
+        // The console would act on them too.
+        raw.buttons[VIEW] = raw.buttons[MENU] = 0;
+      } else {
+        held.delete(raw.index);
+      }
+      const pad = raw.index === 0 && keys ? withKeys(mapped(raw), keys) : mapped(raw);
+      if (handlers.isPaused()) {
+        blocked.add(pad.index);
+      } else if (!pad.buttons.some((value) => value > 0.5)) {
+        blocked.delete(pad.index);
+      }
+      report(blocked.has(pad.index) ? idle(pad.index) : pad);
+    }
+  }, INTERVAL_MS);
+
+  return {
+    pressHome() {
+      standIn ||= !getGamepads()[0];
+      homeUntil = Date.now() + HOME_PRESS_MS;
+    },
+    stop() {
+      clearInterval(timer);
+      claimSystemButtons(false);
+    },
+  };
+}
+
+export interface NavigationHandlers {
+  onConnected?(connected: boolean): void;
+  /** The keyboard was used for the first time. */
+  onKeyboard?(): void;
+  /** One step right or down, or -1 for left or up. Repeats while it's held. */
+  onMove?(dx: number, dy: number): void;
+  onAccept?(): void;
+  onBack?(): void;
+  /** The X button. */
+  onMore?(): void;
+  /** The Y button. */
+  onOther?(): void;
+  /** Escape goes back too, unless it has another use. */
+  onEscape?(): void;
+}
+
+const NAVIGATION_INTERVAL_MS = 16;
+const STICK_THRESHOLD = 0.6;
+const REPEAT_AFTER_MS = 450;
+const REPEAT_EVERY_MS = 130;
+const STEPS: Record<string, [number, number]> = { right: [1, 0], left: [-1, 0], down: [0, 1], up: [0, -1] };
+
+/** The keyboard, next to the controllers. */
+const KEYBOARD = -1;
+
+/** Lets controllers and the keyboard move through a screen, until the returned function is called. */
+export function watchNavigation(handlers: NavigationHandlers): () => void {
+  let connected: boolean | null = null;
+  let keyboard = false;
+  const last = new Map<number, string>();
+  const repeatAt = new Map<number, number>();
+
+  const timer = setInterval(() => {
+    const pads = getGamepads()
+      .filter((pad): pad is Gamepad => !!pad)
+      .map(read);
+    if (connected !== pads.length > 0) {
+      connected = pads.length > 0;
+      handlers.onConnected?.(connected);
+    }
+    for (const index of [...last.keys()]) {
+      if (index !== KEYBOARD && !pads.some((pad) => pad.index === index)) {
+        last.delete(index);
+      }
+    }
+    const keys = readKeyboard();
+    if (keys && !keyboard) {
+      keyboard = true;
+      handlers.onKeyboard?.();
+    }
+    pads.push(keys ? withKeys(idle(KEYBOARD), keys) : idle(KEYBOARD));
+    for (const pad of pads) {
+      const pressed = (i: number) => pad.buttons[i] > 0.5;
+      const escape = pad.index === KEYBOARD && !!keys?.escape;
+      const [x, y] = pad.axes;
+      const action = pressed(0)
+        ? 'accept'
+        : pressed(1)
+          ? 'back'
+          : escape
+            ? 'escape'
+            : pressed(2)
+              ? 'more'
+              : pressed(3)
+                ? 'other'
+                : pressed(15) || x > STICK_THRESHOLD
+                  ? 'right'
+                  : pressed(14) || x < -STICK_THRESHOLD
+                    ? 'left'
+                    : pressed(13) || y > STICK_THRESHOLD
+                      ? 'down'
+                      : pressed(12) || y < -STICK_THRESHOLD
+                        ? 'up'
+                        : '';
+      const previous = last.get(pad.index);
+      last.set(pad.index, action);
+      const now = Date.now();
+      if (previous === action) {
+        if (now >= (repeatAt.get(pad.index) ?? Infinity)) {
+          repeatAt.set(pad.index, now + REPEAT_EVERY_MS);
+          handlers.onMove?.(...STEPS[action]);
+        }
+        continue;
+      }
+      repeatAt.delete(pad.index);
+      // What is already held when the screen opens belongs to the screen before it.
+      if (previous === undefined) {
+        continue;
+      }
+      if (action === 'accept') {
+        handlers.onAccept?.();
+      } else if (action === 'back') {
+        handlers.onBack?.();
+      } else if (action === 'escape') {
+        (handlers.onEscape ?? handlers.onBack)?.();
+      } else if (action === 'more') {
+        handlers.onMore?.();
+      } else if (action === 'other') {
+        handlers.onOther?.();
+      } else if (action) {
+        repeatAt.set(pad.index, now + REPEAT_AFTER_MS);
+        handlers.onMove?.(...STEPS[action]);
+      }
+    }
+  }, NAVIGATION_INTERVAL_MS);
+
+  return () => clearInterval(timer);
+}
+
+/** Reports each button as it's pressed, until the returned function is called. */
+export function watchButtons(onPress: (button: number) => void): () => void {
+  const down = new Map<number, boolean[]>();
+  const timer = setInterval(() => {
+    for (const pad of getGamepads()) {
+      if (!pad) {
+        continue;
+      }
+      const before = down.get(pad.index);
+      const now = pad.buttons.map((b) => b.value > 0.5);
+      down.set(pad.index, now);
+      const pressed = before ? now.findIndex((value, i) => value && !before[i]) : -1;
+      if (pressed >= 0) {
+        onPress(pressed);
+        return;
+      }
+    }
+  }, NAVIGATION_INTERVAL_MS);
+  return () => clearInterval(timer);
+}

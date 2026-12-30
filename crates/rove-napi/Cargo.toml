@@ -1,0 +1,17 @@
+[package]
+name = "rove-napi"
+description = "rove.node: the bridge for NativeScript on Windows, Linux and Xbox."
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+rove-bridge = { path = "../rove-bridge" }
+napi = { version = "3.13.0", default-features = false, features = ["dyn-symbols", "napi8"] }
+napi-derive = "3.6.9"
+
+[build-dependencies]
+napi-build = "2.5.0"

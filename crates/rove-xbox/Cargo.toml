@@ -1,0 +1,22 @@
+[package]
+name = "rove-xbox"
+description = "Xbox remote play: sign-in, console discovery, and streaming over WebRTC."
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]
+rove-core.workspace = true
+log.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+getrandom = "0.4"
+if-addrs = "0.16"
+# RustCrypto builds for every target without a C toolchain.
+str0m = { version = "0.26", default-features = false, features = ["rust-crypto"] }
+ureq = { version = "3.6", features = ["json"] }
+
+[dev-dependencies]
+env_logger = "0.11"
+fake-xbox = { path = "../fake-xbox" }

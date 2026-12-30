@@ -1,0 +1,14 @@
+/target/
+node_modules/
+/apps/*/platforms/
+hooks/
+.ns-vite-build
+.DS_Store
+*.log
+*.h264
+.idea
+tmp/
+# Built by scripts/build-*.sh
+/packages/rove-native/platforms/ios/RoveCore.xcframework/
+/packages/rove-native/platforms/android/jniLibs/
+*.node

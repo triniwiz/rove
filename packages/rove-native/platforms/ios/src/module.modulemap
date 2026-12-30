@@ -1,0 +1,4 @@
+module RoveBridge {
+  header "RoveBridge.h"
+  export *
+}
