@@ -229,10 +229,10 @@ function play(console: Console) {
                   </div>
                 </div>
                 <div class="flex flex-row gap-3">
-                  <button class="btn flex-1" :class="item.power === 'off' ? 'btn-quiet' : 'btn-main'" @tap="play(item.console)">
+                  <button class="btn flex-1 px-3" :class="item.power === 'off' ? 'btn-quiet' : 'btn-main'" @tap="play(item.console)">
                     {{ item.power === 'standby' ? 'Wake and play' : 'Play' }}
                   </button>
-                  <button class="btn btn-quiet" @tap="openGames(item.console)">{{ item.games ? `Games (${item.games})` : 'Games' }}</button>
+                  <button class="btn btn-quiet px-3" @tap="openGames(item.console)">{{ item.games ? `Games (${item.games})` : 'Games' }}</button>
                 </div>
               </article>
             </div>
