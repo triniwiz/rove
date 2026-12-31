@@ -112,6 +112,7 @@ onUnmounted(() => {
           @focus="setTyping(true)"
           @blur="setTyping(false)"
           @input="query = $event.target.value"
+          @keydown="$event.key === 'Escape' && emit('back')"
           type="search"
           placeholder="Search games and apps"
           class="w-full rounded-2xl border border-white/70 bg-white/80 px-5 py-3 text-lg text-slate-900 dark:border-white/15 placeholder:text-slate-500 dark:bg-slate-900/80 dark:text-white dark:placeholder:text-slate-400"

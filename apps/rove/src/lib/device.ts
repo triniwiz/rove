@@ -77,7 +77,7 @@ export function preparePlayback() {
 /** Keeps a list from scrolling while a finger moves something in it. */
 export function holdTouches(view: View) {
   if (__ANDROID__) {
-    view.nativeViewProtected?.getParent()?.requestDisallowInterceptTouchEvent(true);
+    (view as any).nativeViewProtected?.getParent()?.requestDisallowInterceptTouchEvent(true);
   }
 }
 

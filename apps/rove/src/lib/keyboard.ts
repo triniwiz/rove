@@ -1,5 +1,6 @@
 import type { Keys } from './gamepads';
 import { settings } from './settings';
+import { guardControls, keysDown } from './windowsKeyboard';
 
 export interface KeyAction {
   id: string;
@@ -55,12 +56,12 @@ const NAMES: Record<number, string> = {
   82: 'Up arrow',
   224: 'Left Control',
   225: 'Left Shift',
-  226: 'Left Option',
-  227: 'Left Command',
+  226: __WINDOWS__ ? 'Left Alt' : 'Left Option',
+  227: __WINDOWS__ ? 'Left Windows' : 'Left Command',
   228: 'Right Control',
   229: 'Right Shift',
-  230: 'Right Option',
-  231: 'Right Command',
+  230: __WINDOWS__ ? 'Right Alt' : 'Right Option',
+  231: __WINDOWS__ ? 'Right Windows' : 'Right Command',
 };
 
 export function keyName(code: number): string {
@@ -114,14 +115,26 @@ export function setTyping(value: boolean) {
   typing = value;
 }
 
+function systemKeys(): ((code: number) => boolean) | null {
+  if (__APPLE__) {
+    const input = GCKeyboard.coalescedKeyboard?.keyboardInput;
+    return input?.anyKeyPressed ? (code) => !!input.buttonForKeyCode(code)?.pressed : null;
+  }
+  if (__WINDOWS__) {
+    guardControls(() => typing);
+    return keysDown();
+  }
+  return null;
+}
+
 /** Tells which keys are down, or `null` when none is. */
 function pressedKeys(): ((code: number) => boolean) | null {
-  const input = __APPLE__ ? GCKeyboard.coalescedKeyboard?.keyboardInput : null;
-  if (!input?.anyKeyPressed) {
+  const down = systemKeys();
+  if (!down) {
     waiting = false;
     return null;
   }
-  return typing || waiting ? null : (code) => !!input.buttonForKeyCode(code)?.pressed;
+  return typing || waiting ? null : down;
 }
 
 /** The keys as a controller, or `null` when none is pressed. */

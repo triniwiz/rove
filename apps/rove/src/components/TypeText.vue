@@ -27,6 +27,14 @@ async function send() {
   }
 }
 
+function onKey(event: { key: string }) {
+  if (event.key === 'Enter') {
+    send();
+  } else if (event.key === 'Escape') {
+    emit('back');
+  }
+}
+
 const stopNavigation = watchNavigation({ onBack: () => emit('back') });
 onUnmounted(() => {
   stopNavigation();
@@ -48,12 +56,13 @@ onUnmounted(() => {
         <input
           :value="text"
           type="text"
+          autofocus
           placeholder="Text for your Xbox"
           class="flex-1 rounded-2xl border border-white/15 bg-white/10 px-5 py-3 text-lg text-white placeholder:text-slate-400"
           @focus="setTyping(true)"
           @blur="setTyping(false)"
           @input="text = $event.target.value"
-          @keydown="$event.key === 'Enter' && send()"
+          @keydown="onKey($event)"
         />
         <button class="btn btn-main" :isEnabled="!sending" @tap="send">{{ sending ? 'Sending…' : 'Send' }}</button>
       </div>

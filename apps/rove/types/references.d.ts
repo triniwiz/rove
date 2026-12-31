@@ -23,3 +23,5 @@ declare namespace Windows.System.Display {
 }
 
 declare function g_set_prgname(name: string): void;
+
+declare const NSWinRT: any;
