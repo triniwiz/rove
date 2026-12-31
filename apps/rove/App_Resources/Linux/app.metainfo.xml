@@ -2,7 +2,7 @@
 <component type="desktop-application">
   <id>__APP_ID__</id>
   <name>__APP_NAME__</name>
-  <summary>A NativeScript application</summary>
+  <summary>Remote play for your consoles</summary>
   <description>
     <p>__APP_NAME__ is a desktop application built with NativeScript and GTK 4.</p>
   </description>
