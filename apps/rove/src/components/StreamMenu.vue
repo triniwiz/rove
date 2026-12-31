@@ -1,5 +1,6 @@
 <script lang="ts" setup>
 import { computed, onUnmounted, ref } from 'nativescript-vue';
+import { canFillScreen } from '../lib/fullScreen';
 import { watchNavigation } from '../lib/gamepads';
 import { settings } from '../lib/settings';
 import LevelSlider from './LevelSlider.vue';
@@ -40,6 +41,9 @@ const switches = computed(() => [
     ? []
     : [{ id: 'microphone', name: 'Microphone', on: props.talking, run: () => emit('update:talking', !props.talking) }]),
   { id: 'details', name: 'Stream details', on: settings.showStats, run: () => (settings.showStats = !settings.showStats) },
+  ...(canFillScreen
+    ? [{ id: 'fullScreen', name: 'Full screen', on: settings.fullScreen, run: () => (settings.fullScreen = !settings.fullScreen) }]
+    : []),
 ]);
 const endings = computed<Item[]>(() => [
   { id: 'off', name: turningOff.value ? 'Really turn it off?' : 'Turn off Xbox', run: turnOff },

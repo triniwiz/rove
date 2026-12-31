@@ -22,6 +22,13 @@ declare namespace Windows.System.Display {
   }
 }
 
+declare namespace Microsoft.UI.Windowing {
+  enum AppWindowPresenterKind {
+    FullScreen,
+    Overlapped,
+  }
+}
+
 declare function g_set_prgname(name: string): void;
 
 declare const NSWinRT: any;

@@ -44,6 +44,7 @@ function read() {
   const defaults = {
     quality: 'best' as Quality,
     showStats: false,
+    fullScreen: false,
     rumble: 1,
     buttons: unmapped(),
     /** The keys of the keyboard actions that were changed. */
@@ -59,6 +60,7 @@ function read() {
     return {
       quality: saved.quality in QUALITIES ? (saved.quality as Quality) : defaults.quality,
       showStats: saved.showStats === true,
+      fullScreen: saved.fullScreen === true,
       rumble: saved.rumble >= 0 && saved.rumble <= 1 ? (saved.rumble as number) : defaults.rumble,
       buttons: sorted.join() === defaults.buttons.join() ? (saved.buttons as number[]) : defaults.buttons,
       keys: saved.keys && Object.values(saved.keys).every(Array.isArray) ? (saved.keys as Record<string, number[]>) : defaults.keys,

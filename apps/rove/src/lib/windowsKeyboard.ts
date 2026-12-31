@@ -1,4 +1,5 @@
 import { Frame } from '@nativescript/core';
+import { settings } from './settings';
 
 const SCAN_CODES = [
   0x1e, 0x30, 0x2e, 0x20, 0x12, 0x21, 0x22, 0x23, 0x17, 0x24, 0x25, 0x26, 0x32, 0x31, 0x18, 0x19, 0x10, 0x13, 0x1f, 0x14, 0x16,
@@ -7,6 +8,8 @@ const SCAN_CODES = [
   0x44, 0x57, 0x58,
 ];
 const FIRST_KEY = 4;
+const F11 = 68;
+const VK_F11 = 0x7a;
 const VIRTUAL_KEYS: Record<number, number> = {
   73: 0x2d,
   74: 0x24,
@@ -40,6 +43,7 @@ const state = new Uint8Array(256);
 let user32: User32 | null = null;
 let virtualKeys: Record<number, number> = {};
 let guarded = false;
+let f11Down = false;
 
 function start(): User32 {
   const library: User32 = NSWinRT.win32.define('user32.dll', {
@@ -49,6 +53,7 @@ function start(): User32 {
   });
   virtualKeys = { ...VIRTUAL_KEYS };
   SCAN_CODES.forEach((code, i) => (virtualKeys[FIRST_KEY + i] = library.MapVirtualKeyW(code, SCAN_CODE_TO_VIRTUAL_KEY)));
+  delete virtualKeys[F11];
   return library;
 }
 
@@ -70,6 +75,11 @@ export function keysDown(): ((code: number) => boolean) | null {
   if (!user32.GetActiveWindow() || !user32.GetKeyboardState(state)) {
     return null;
   }
+  const f11 = !!(state[VK_F11] & DOWN);
+  if (f11 && !f11Down) {
+    settings.fullScreen = !settings.fullScreen;
+  }
+  f11Down = f11;
   const down = (code: number) => !!(state[virtualKeys[code]] & DOWN);
   return Object.keys(virtualKeys).some((code) => down(Number(code))) ? down : null;
 }

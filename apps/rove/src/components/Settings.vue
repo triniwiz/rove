@@ -3,6 +3,7 @@ import { computed, onUnmounted, ref, $navigateBack } from 'nativescript-vue';
 import { signOut } from '../lib/account';
 import { watchButtons, watchNavigation } from '../lib/gamepads';
 import { hasTouchScreen, isMac } from '../lib/device';
+import { canFillScreen } from '../lib/fullScreen';
 import { assignKey, KEY_ACTIONS, keyName, keysOf, nextKey, resetKeys } from '../lib/keyboard';
 import {
   assignButton,
@@ -104,6 +105,14 @@ function leave() {
             <p class="text-sm text-slate-600 dark:text-slate-400">Keep the frame rate and delay on screen.</p>
           </div>
           <ToggleSwitch v-model="settings.showStats" name="Stream details" />
+        </section>
+
+        <section v-if="canFillScreen" class="card flex flex-row items-center gap-4">
+          <div class="flex flex-1 flex-col gap-1">
+            <h2 class="text-xl font-semibold text-slate-900 dark:text-white">Full screen</h2>
+            <p class="text-sm text-slate-600 dark:text-slate-400">Fill the screen, without a window. F11 does the same.</p>
+          </div>
+          <ToggleSwitch v-model="settings.fullScreen" name="Full screen" />
         </section>
 
         <section class="card flex flex-col gap-4">

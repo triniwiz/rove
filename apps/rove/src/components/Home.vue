@@ -16,6 +16,7 @@ import {
 } from '../lib/account';
 import { lastConsole, modelOf, powerOf, POWER_TEXT } from '../lib/consoles';
 import { friendsOnline, watchFriends } from '../lib/friends';
+import { applyFullScreen } from '../lib/fullScreen';
 import { gameCount } from '../lib/games';
 import { watchNavigation } from '../lib/gamepads';
 import { nameOfAction } from '../lib/keyboard';
@@ -71,6 +72,7 @@ onMounted(async () => {
 
 function show() {
   stopFriends ??= watchFriends();
+  applyFullScreen();
   stopNavigation ??= watchNavigation({
     onConnected: (connected) => (controller.value = connected),
     onDevice(device) {
