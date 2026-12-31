@@ -10,6 +10,7 @@ crate-type = ["cdylib"]
 
 [dependencies]
 rove-bridge = { path = "../rove-bridge" }
+log.workspace = true
 napi = { version = "3.13.0", default-features = false, features = ["dyn-symbols", "napi8"] }
 napi-derive = "3.6.9"
 

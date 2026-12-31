@@ -107,4 +107,6 @@ On Windows and Linux they are in `development.json`, in the app's documents fold
 { "ROVE_SERVICES": "http://192.168.0.2:7780", "ROVE_AUTOPLAY": "1" }
 ```
 
+On Windows and Linux the core prints its warnings to stderr. `ROVE_LOG=debug` adds every request and its status.
+
 `cargo test --workspace` runs the client against the same stand-in, including packet loss.

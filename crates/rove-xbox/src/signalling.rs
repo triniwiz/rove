@@ -128,8 +128,9 @@ impl Signalling {
         let (play, stop) = (self.play.clone(), self.stop.clone());
         std::thread::Builder::new().name("rove-keepalive".into()).spawn(move || {
             while stop.sleep(Duration::from_secs(30)).is_ok() {
-                if let Err(e) = play.keep_alive() {
-                    log::warn!("keepalive: {e}");
+                match play.keep_alive() {
+                    Ok(()) => log::debug!("keepalive"),
+                    Err(e) => log::warn!("keepalive: {e}"),
                 }
             }
         })?;
