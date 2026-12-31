@@ -72,6 +72,7 @@ pub struct Script {
     pub xsts_error: Option<u64>,
     /// Made-up games on the console, besides the usual ones.
     pub more_games: usize,
+    pub idle_limit: Option<Duration>,
 }
 
 impl Script {
@@ -400,6 +401,7 @@ struct Console {
     labels: HashMap<ChannelId, String>,
     outbox: Vec<(ChannelId, bool, Vec<u8>)>,
     connected: bool,
+    last_input: Instant,
     want_keyframe: bool,
     frame: u32,
     lost: u32,
@@ -421,6 +423,7 @@ impl Console {
             labels: HashMap::new(),
             outbox: Vec::new(),
             connected: false,
+            last_input: Instant::now(),
             want_keyframe: true,
             frame: 0,
             lost: 0,
@@ -438,7 +441,7 @@ impl Console {
         let started = Instant::now();
         let mut buf = vec![0; 2048];
         let limit = if self.script.clip.is_some() { Duration::MAX } else { WAIT };
-        while self.rtc.is_alive() && started.elapsed() < limit {
+        while self.rtc.is_alive() && started.elapsed() < limit && !self.is_idle() {
             let deadline = self.poll();
             let next_frame = started + self.interval() * (self.frame + 1);
             let wait = deadline.min(next_frame).saturating_duration_since(Instant::now());
@@ -465,6 +468,10 @@ impl Console {
         }
     }
 
+    fn is_idle(&self) -> bool {
+        self.script.idle_limit.is_some_and(|limit| self.last_input.elapsed() > limit)
+    }
+
     fn poll(&mut self) -> Instant {
         loop {
             match self.rtc.poll_output().unwrap() {
@@ -478,7 +485,8 @@ impl Console {
                     // Only video packets are this big, and a frame has more of them than get lost
                     // here, so what's lost is always part of a single frame.
                     // RTP headers aren't encrypted.
-                    let resent = self.resent_types.contains(&(t.contents[1] & 0x7f)) && t.contents[0] >> 6 == 2;
+                    let resent =
+                        self.resent_types.contains(&(t.contents[1] & 0x7f)) && t.contents[0] >> 6 == 2;
                     if resent && !self.script.resend {
                         continue;
                     }
@@ -497,12 +505,16 @@ impl Console {
 
     fn event(&mut self, event: Event) {
         match event {
-            Event::Connected => self.connected = true,
+            Event::Connected => {
+                self.connected = true;
+                self.last_input = Instant::now();
+            }
             Event::MediaAdded(m) if m.kind == MediaKind::Audio => self.audio = Some(m.mid),
             Event::MediaAdded(m) => {
                 self.video = Some(m.mid);
                 let writer = self.rtc.writer(m.mid).unwrap();
-                self.resent_types = writer.payload_params().filter_map(|p| p.resend()).map(|pt| *pt).collect();
+                self.resent_types =
+                    writer.payload_params().filter_map(|p| p.resend()).map(|pt| *pt).collect();
             }
             Event::MediaData(data) if self.audio == Some(data.mid) && !self.heard => {
                 self.heard = true;
@@ -526,6 +538,7 @@ impl Console {
             Event::ChannelData(data) => {
                 let channel = self.labels[&data.id].clone();
                 if data.binary {
+                    self.last_input = Instant::now();
                     self.seen.send(Seen::Input(data.data.to_vec())).ok();
                     return;
                 }

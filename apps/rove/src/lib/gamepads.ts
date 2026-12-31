@@ -13,6 +13,8 @@ const MENU = 9;
 const HOME = 16;
 const MENU_HOLD_MS = 1000;
 const HOME_PRESS_MS = 150;
+const REPEAT_STATE_MS = 1000;
+const STAND_IN_AFTER_MS = 15_000;
 
 export interface GamepadHandlers {
   onState(pad: Pad): void;
@@ -101,6 +103,7 @@ const idle = (index: number): Pad => ({ index, buttons: new Array(HOME + 1).fill
 /** Reports controllers when they change. */
 export function watchGamepads(handlers: GamepadHandlers): GamepadWatch {
   const last = new Map<number, Pad>();
+  const reportedAt = new Map<number, number>();
   const held = new Map<number, number>();
   /** What was pressed in the app's menu stays there until it's let go. */
   const blocked = new Set<number>();
@@ -108,14 +111,18 @@ export function watchGamepads(handlers: GamepadHandlers): GamepadWatch {
   /** The keyboard, mouse or screen stands in for the first controller when there is none. */
   let standIn = false;
   let escaped = false;
+  let quietSince = Date.now();
 
   function report(pad: Pad) {
     if (Date.now() < (homeUntil.get(pad.index) ?? 0)) {
       pad.buttons[HOME] = 1;
     }
     const previous = last.get(pad.index);
-    if (!previous || !same(previous.buttons, pad.buttons) || !same(previous.axes, pad.axes)) {
+    const now = Date.now();
+    const due = now - (reportedAt.get(pad.index) ?? 0) >= REPEAT_STATE_MS;
+    if (!previous || due || !same(previous.buttons, pad.buttons) || !same(previous.axes, pad.axes)) {
       last.set(pad.index, pad);
+      reportedAt.set(pad.index, now);
       handlers.onState(pad);
     }
   }
@@ -131,7 +138,10 @@ export function watchGamepads(handlers: GamepadHandlers): GamepadWatch {
       }
     }
     const keys = readOthers();
-    standIn ||= !!keys && !pads[0];
+    if (last.size) {
+      quietSince = Date.now();
+    }
+    standIn = !pads[0] && (standIn || !!keys || Date.now() - quietSince >= STAND_IN_AFTER_MS);
     if (keys?.escape && !escaped) {
       handlers.onMenu();
     }

@@ -65,7 +65,7 @@ On a Mac, clicking the picture captures the mouse: it moves the right stick, and
 and the right stick's press. Escape lets go of it. On Android, Back opens and closes the menu. On a touch screen, controls appear when no controller is
 connected.
 
-Settings changes the keys, the buttons and the mouse's speed. The microphone is off by default.
+Controllers and the keyboard move through every screen. Settings changes the keys, the buttons and the mouse's speed. The microphone is off by default.
 
 ## Trying it
 
@@ -91,7 +91,8 @@ SIMCTL_CHILD_ROVE_SERVICES=http://127.0.0.1:7780 SIMCTL_CHILD_ROVE_AUTOPLAY=1 \
 ```
 
 With `ROVE_AUTOPLAY=1` the app signs in there and starts streaming by itself; with `list` it stops at
-the list of consoles. `FAKE_GAMES=200` gives `fake-xbox` that many more games. Both ROVE variables only work in development builds. On Android they are system
+the list of consoles. `FAKE_GAMES=200` gives `fake-xbox` that many more games. Like a console, it
+ends a stream that gets no input for 57 seconds; `FAKE_IDLE=20` makes that 20. Both ROVE variables only work in development builds. On Android they are system
 properties, and `fake-xbox` has to listen on the computer's own address:
 
 ```bash
