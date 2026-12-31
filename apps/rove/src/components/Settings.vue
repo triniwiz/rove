@@ -3,6 +3,7 @@ import { computed, onUnmounted, ref, $navigateBack } from 'nativescript-vue';
 import { signOut } from '../lib/account';
 import { watchButtons, watchNavigation } from '../lib/gamepads';
 import { hasTouchScreen, isMac } from '../lib/device';
+import { useConfirm, useTiles } from '../lib/focus';
 import { canFillScreen } from '../lib/fullScreen';
 import { assignKey, KEY_ACTIONS, keyName, keysOf, nextKey, resetKeys } from '../lib/keyboard';
 import {
@@ -23,6 +24,9 @@ import ToggleSwitch from './ToggleSwitch.vue';
 
 const waitingFor = ref<number | null>(null);
 const connected = ref(false);
+const controller = ref(false);
+const focused = ref('quality');
+const tiles = useTiles();
 const hasKeyboard = !__ANDROID__;
 const mapped = computed(isMapped);
 const touches = (Object.entries(TOUCH) as [Touch, string][]).map(([value, name]) => ({ value, name }));
@@ -65,10 +69,68 @@ function choose(target: number) {
   });
 }
 
+interface Control {
+  id: string;
+  run?: () => void;
+  change?: (step: number) => void;
+}
+
+const { asking: signingOut, press: pressSignOut } = useConfirm(() => {
+  signOut();
+  leave();
+});
+
+const limit = (value: number, max: number) => Number(Math.max(0, Math.min(max, value)).toFixed(2));
+
+function toggle(key: 'showStats' | 'fullScreen' | 'microphone'): Control {
+  return { id: key, run: () => (settings[key] = !settings[key]), change: (step) => (settings[key] = step > 0) };
+}
+
+function pick<T>(options: { value: T }[], current: T, step: number): T {
+  const at = options.findIndex((o) => o.value === current) + step;
+  return options[Math.max(0, Math.min(options.length - 1, at))].value;
+}
+
+const controls = computed<Control[]>(() => [
+  { id: 'done', run: leave },
+  { id: 'quality', change: (step) => (settings.quality = pick(qualities, settings.quality, step)) },
+  toggle('showStats'),
+  ...(canFillScreen ? [toggle('fullScreen')] : []),
+  { id: 'rumble', change: (step) => (settings.rumble = limit(settings.rumble + step * 0.05, 1)) },
+  ...(mapped.value ? [{ id: 'resetButtons', run: () => ((focused.value = 'done'), resetButtons()) }] : []),
+  ...(connected.value ? BUTTONS.map((_, i) => ({ id: `button-${i}`, run: () => choose(i) })) : []),
+  ...(isMac ? [{ id: 'mouse', change: (step: number) => (settings.mouse = limit(settings.mouse + step * 0.1, MAX_MOUSE)) }] : []),
+  ...(hasTouchScreen ? [{ id: 'touch', change: (step: number) => (settings.touch = pick(touches, settings.touch, step)) }] : []),
+  toggle('microphone'),
+  ...(keysChanged.value ? [{ id: 'resetKeys', run: () => ((focused.value = 'microphone'), resetKeys()) }] : []),
+  ...(hasKeyboard ? KEY_ACTIONS.map(({ id }) => ({ id: `key-${id}`, run: () => chooseKey(id) })) : []),
+  { id: 'signOut', run: pressSignOut },
+]);
+const isFocused = (id: string) => controller.value && focused.value === id;
+const ring = (id: string) => (isFocused(id) ? 'border-emerald-500' : 'border-white/70 dark:border-white/10');
+const buttonRing = (id: string) => (isFocused(id) ? 'border-emerald-500' : 'border-transparent');
+
+function move(dx: number, dy: number) {
+  const current = controls.value.find((c) => c.id === focused.value);
+  if (dx && current?.change) {
+    current.change(dx);
+    return;
+  }
+  const next = current ? tiles.next(controls.value.map((c) => c.id), current.id, dx, dy) : 'quality';
+  if (next) {
+    focused.value = next;
+    signingOut.value = false;
+    tiles.reveal(next);
+  }
+}
+
+const isAssigning = () => waitingFor.value !== null || !!waitingKey.value || Date.now() - assignedAt < 500;
 const stopNavigation = watchNavigation({
-  onConnected: (value) => (connected.value = value),
-  // The press that was just assigned may be B.
-  onBack: () => waitingFor.value === null && !waitingKey.value && Date.now() - assignedAt > 500 && leave(),
+  onConnected: (value) => (connected.value = controller.value = value),
+  onDevice: () => (controller.value = true),
+  onMove: (dx, dy) => !isAssigning() && move(dx, dy),
+  onAccept: () => !isAssigning() && controls.value.find((c) => c.id === focused.value)?.run?.(),
+  onBack: () => !isAssigning() && leave(),
 });
 
 function clean() {
@@ -90,16 +152,16 @@ function leave() {
       <main class="mx-auto flex w-full max-w-3xl flex-col gap-6 px-5 py-8">
         <header class="flex flex-row items-center gap-4">
           <h1 class="flex-1 text-4xl font-bold text-slate-900 dark:text-white">Settings</h1>
-          <button class="btn btn-quiet" @tap="leave">Done</button>
+          <button :ref="(element: any) => tiles.keep('done', element)" class="btn btn-quiet border-2" :class="buttonRing('done')" @tap="leave">Done</button>
         </header>
 
-        <section class="card flex flex-col gap-4">
+        <section :ref="(element: any) => tiles.keep('quality', element)" class="card border-2 flex flex-col gap-4" :class="ring('quality')">
           <h2 class="text-xl font-semibold text-slate-900 dark:text-white">Picture</h2>
           <ChoiceBar v-model="settings.quality" :options="qualities" />
           <p class="text-sm text-slate-600 dark:text-slate-400">{{ QUALITIES[settings.quality].text }}. Used from the next stream.</p>
         </section>
 
-        <section class="card flex flex-row items-center gap-4">
+        <section :ref="(element: any) => tiles.keep('showStats', element)" class="card border-2 flex flex-row items-center gap-4" :class="ring('showStats')">
           <div class="flex flex-1 flex-col gap-1">
             <h2 class="text-xl font-semibold text-slate-900 dark:text-white">Stream details</h2>
             <p class="text-sm text-slate-600 dark:text-slate-400">Keep the frame rate and delay on screen.</p>
@@ -107,7 +169,7 @@ function leave() {
           <ToggleSwitch v-model="settings.showStats" name="Stream details" />
         </section>
 
-        <section v-if="canFillScreen" class="card flex flex-row items-center gap-4">
+        <section :ref="(element: any) => tiles.keep('fullScreen', element)" v-if="canFillScreen" class="card border-2 flex flex-row items-center gap-4" :class="ring('fullScreen')">
           <div class="flex flex-1 flex-col gap-1">
             <h2 class="text-xl font-semibold text-slate-900 dark:text-white">Full screen</h2>
             <p class="text-sm text-slate-600 dark:text-slate-400">Fill the screen, without a window. F11 does the same.</p>
@@ -115,7 +177,7 @@ function leave() {
           <ToggleSwitch v-model="settings.fullScreen" name="Full screen" />
         </section>
 
-        <section class="card flex flex-col gap-4">
+        <section :ref="(element: any) => tiles.keep('rumble', element)" class="card border-2 flex flex-col gap-4" :class="ring('rumble')">
           <h2 class="text-xl font-semibold text-slate-900 dark:text-white">Vibration</h2>
           <div class="flex flex-row items-center gap-4">
             <LevelSlider v-model="settings.rumble" name="Vibration" />
@@ -126,7 +188,7 @@ function leave() {
         <section class="card flex flex-col gap-4">
           <div class="flex flex-row items-center gap-4">
             <h2 class="flex-1 text-xl font-semibold text-slate-900 dark:text-white">Buttons</h2>
-            <button v-if="mapped" class="btn btn-quiet" @tap="resetButtons">Reset</button>
+            <button v-if="mapped" :ref="(element: any) => tiles.keep('resetButtons', element)" class="btn btn-quiet border-2" :class="buttonRing('resetButtons')" @tap="resetButtons">Reset</button>
           </div>
           <p class="text-sm text-slate-600 dark:text-slate-400">
             {{ connected ? 'Choose a button, then press the one you want to use for it.' : 'Connect a controller to change its buttons.' }}
@@ -138,8 +200,9 @@ function leave() {
             <button
               v-for="(name, i) in BUTTONS"
               :key="name"
-              class="btn"
-              :class="waitingFor === i ? 'btn-main' : 'btn-quiet'"
+              :ref="(element: any) => tiles.keep(`button-${i}`, element)"
+              class="btn border-2"
+              :class="[waitingFor === i ? 'btn-main' : 'btn-quiet', buttonRing(`button-${i}`)]"
               :isEnabled="connected"
               @tap="choose(i)"
             >
@@ -148,7 +211,7 @@ function leave() {
           </div>
         </section>
 
-        <section v-if="isMac" class="card flex flex-col gap-4">
+        <section :ref="(element: any) => tiles.keep('mouse', element)" v-if="isMac" class="card border-2 flex flex-col gap-4" :class="ring('mouse')">
           <h2 class="text-xl font-semibold text-slate-900 dark:text-white">Mouse</h2>
           <div class="flex flex-row items-center gap-4">
             <LevelSlider v-model="settings.mouse" name="Mouse" :max="MAX_MOUSE" :step="0.1" />
@@ -159,12 +222,12 @@ function leave() {
           </p>
         </section>
 
-        <section v-if="hasTouchScreen" class="card flex flex-col gap-4">
+        <section :ref="(element: any) => tiles.keep('touch', element)" v-if="hasTouchScreen" class="card border-2 flex flex-col gap-4" :class="ring('touch')">
           <h2 class="text-xl font-semibold text-slate-900 dark:text-white">Controls on screen</h2>
           <ChoiceBar v-model="settings.touch" :options="touches" />
         </section>
 
-        <section class="card flex flex-row items-center gap-4">
+        <section :ref="(element: any) => tiles.keep('microphone', element)" class="card border-2 flex flex-row items-center gap-4" :class="ring('microphone')">
           <div class="flex flex-1 flex-col gap-1">
             <h2 class="text-xl font-semibold text-slate-900 dark:text-white">Microphone</h2>
             <p class="text-sm text-slate-600 dark:text-slate-400">
@@ -177,7 +240,7 @@ function leave() {
         <section v-if="hasKeyboard" class="card flex flex-col gap-4">
           <div class="flex flex-row items-center gap-4">
             <h2 class="flex-1 text-xl font-semibold text-slate-900 dark:text-white">Keyboard</h2>
-            <button v-if="keysChanged" class="btn btn-quiet" @tap="resetKeys">Reset</button>
+            <button v-if="keysChanged" :ref="(element: any) => tiles.keep('resetKeys', element)" class="btn btn-quiet border-2" :class="buttonRing('resetKeys')" @tap="resetKeys">Reset</button>
           </div>
           <p class="text-sm text-slate-600 dark:text-slate-400">
             Works as a controller, in games and in Rove. Escape opens Rove’s menu. Choose one, then press its new key.
@@ -186,8 +249,9 @@ function leave() {
             <button
               v-for="action in KEY_ACTIONS"
               :key="action.id"
-              class="btn"
-              :class="waitingKey === action.id ? 'btn-main' : 'btn-quiet'"
+              :ref="(element: any) => tiles.keep(`key-${action.id}`, element)"
+              class="btn border-2"
+              :class="[waitingKey === action.id ? 'btn-main' : 'btn-quiet', buttonRing(`key-${action.id}`)]"
               @tap="chooseKey(action.id)"
             >
               {{ waitingKey === action.id ? `Press a key for ${action.name}` : `${action.name}: ${keysOf(action).map(keyName).join(' or ') || 'none'}` }}
@@ -195,7 +259,14 @@ function leave() {
           </div>
         </section>
 
-        <button class="btn bg-red-600/10 text-red-700 active:bg-red-600/25 dark:bg-red-500/15 dark:text-red-300" @tap="(signOut(), leave())">Sign out</button>
+        <button
+          :ref="(element: any) => tiles.keep('signOut', element)"
+          class="btn border-2 bg-red-600/10 text-red-700 active:bg-red-600/25 dark:bg-red-500/15 dark:text-red-300"
+          :class="buttonRing('signOut')"
+          @tap="pressSignOut"
+        >
+          {{ signingOut ? 'Really sign out?' : 'Sign out' }}
+        </button>
       </main>
     </Scroll>
   </Page>

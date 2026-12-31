@@ -29,6 +29,7 @@ import Stream from './Stream.vue';
 
 const POWER_COLORS = { on: 'bg-emerald-500', standby: 'bg-amber-500', off: 'bg-slate-400' };
 const focused = ref(0);
+const header = ref(-1);
 const controller = ref(false);
 const keyboard = ref(false);
 const hint = computed(() => {
@@ -60,6 +61,7 @@ const list = computed(() =>
     .sort((a, b) => Number(b.last) - Number(a.last)),
 );
 watch([consoles, lastConsole], () => (focused.value = 0));
+watch(signedIn, () => (header.value = -1));
 
 onMounted(async () => {
   if (developmentSignIn()) {
@@ -79,8 +81,16 @@ function show() {
       controller.value = true;
       keyboard.value = device === 'keyboard';
     },
-    onMove: (dx, dy) => (focused.value = Math.max(0, Math.min(list.value.length - 1, focused.value + dx + dy))),
+    onMove: move,
     onAccept: () => {
+      if (!signedIn.value) {
+        signInCode.value ? Utils.openUrl(signInCode.value.verificationUri) : !loading.value && signIn();
+        return;
+      }
+      if (header.value >= 0) {
+        PLACES[header.value].open();
+        return;
+      }
       const item = signedIn.value && list.value[focused.value];
       item && play(item.console);
     },
@@ -89,7 +99,21 @@ function show() {
       item && openGames(item.console);
     },
     onOther: () => signedIn.value && openFriends(),
+    onBack: () => signInCode.value && cancelSignIn(),
   });
+}
+
+function move(dx: number, dy: number) {
+  if (!signedIn.value) {
+    return;
+  }
+  if (header.value >= 0) {
+    header.value = dy > 0 && list.value.length ? -1 : Math.max(0, Math.min(PLACES.length - 1, header.value + dx));
+  } else if (!list.value.length || (dy < 0 && !focused.value)) {
+    header.value = 0;
+  } else {
+    focused.value = Math.max(0, Math.min(list.value.length - 1, focused.value + dx + dy));
+  }
 }
 
 function hide() {
@@ -109,6 +133,9 @@ function openSettings() {
   $navigateTo(Settings);
 }
 
+const PLACES = [{ open: openFriends }, { open: openSettings }];
+const headerClass = (i: number) => (controller.value && header.value === i ? 'border-emerald-500' : 'border-transparent');
+
 function openGames(console: Console) {
   hide();
   $navigateTo(Games, { props: { console } });
@@ -127,8 +154,8 @@ function play(console: Console) {
         <main class="mx-auto flex w-full max-w-5xl flex-col gap-6 px-5 py-8">
           <header class="flex flex-row flex-wrap items-center gap-3">
             <h1 class="grow text-4xl font-bold text-slate-900 dark:text-white">Rove</h1>
-            <button v-if="signedIn" class="btn btn-quiet" @tap="openFriends">{{ friendsOnline ? `Friends (${friendsOnline})` : 'Friends' }}</button>
-            <button v-if="signedIn" class="btn btn-quiet" @tap="openSettings">Settings</button>
+            <button v-if="signedIn" class="btn btn-quiet border-2" :class="headerClass(0)" @tap="openFriends">{{ friendsOnline ? `Friends (${friendsOnline})` : 'Friends' }}</button>
+            <button v-if="signedIn" class="btn btn-quiet border-2" :class="headerClass(1)" @tap="openSettings">Settings</button>
           </header>
 
           <p v-if="error" class="card text-base text-red-600 dark:text-red-400">{{ error }}</p>
@@ -174,7 +201,7 @@ function play(console: Console) {
                 v-for="(item, i) in list"
                 :key="item.console.serverId"
                 class="flex flex-col gap-4 rounded-3xl border-2 bg-white/75 p-4 dark:bg-slate-900/70"
-                :class="controller && i === focused ? 'border-emerald-500' : 'border-white/70 dark:border-white/10'"
+                :class="controller && header < 0 && i === focused ? 'border-emerald-500' : 'border-white/70 dark:border-white/10'"
               >
                 <ConsoleArt :shape="item.shape" :on="item.power === 'on'" @tap="play(item.console)" />
                 <div class="flex flex-col gap-1 px-2">

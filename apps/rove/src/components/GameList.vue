@@ -1,6 +1,7 @@
 <script lang="ts" setup>
 import { computed, onUnmounted, ref, watch } from 'nativescript-vue';
 import type { Console, Game } from '@rove/native';
+import { useTiles } from '../lib/focus';
 import { search, softCover, useGames } from '../lib/games';
 import { watchNavigation } from '../lib/gamepads';
 import { setTyping } from '../lib/keyboard';
@@ -13,7 +14,7 @@ const query = ref('');
 const focused = ref(0);
 const controller = ref(false);
 const FADE = 'linear-gradient(to bottom, transparent, black 30%, transparent)';
-const tiles = new Map<string, any>();
+const tiles = useTiles();
 
 const found = computed(() => search(games.value ?? [], query.value));
 const sections = computed(() =>
@@ -37,46 +38,12 @@ watch(
   { immediate: true },
 );
 
-function keep(id: string, element: any) {
-  if (element) {
-    tiles.set(id, element.nativeView ?? element.$el?.nativeView);
-  } else {
-    tiles.delete(id);
-  }
-}
-
-/** Goes to the next tile that way. Up and down, that's the closest one in the next row. */
 function move(dx: number, dy: number) {
-  const center = (i: number) => {
-    const r = found.value[i] && tiles.get(found.value[i].id)?.getBoundingClientRect();
-    return r && { x: r.left + r.width / 2, y: r.top + r.height / 2 };
-  };
-  const sameRow = (a: { y: number }, b: { y: number }) => Math.abs(a.y - b.y) < 1;
-  const from = center(focused.value);
-  if (!from) {
-    return;
-  }
-  const step = dx || dy;
-  let best = -1;
-  let row = from;
-  for (let i = focused.value + step, to = center(i); to; i += step, to = center(i)) {
-    if (dx) {
-      best = sameRow(from, to) ? i : -1;
-      break;
-    }
-    if (sameRow(from, to)) {
-      continue;
-    }
-    if (best < 0) {
-      row = to;
-    } else if (!sameRow(row, to) || Math.abs(to.x - from.x) >= Math.abs(center(best)!.x - from.x)) {
-      break;
-    }
-    best = i;
-  }
-  if (best >= 0) {
-    focused.value = best;
-    tiles.get(found.value[best].id)?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+  const ids = found.value.map((g) => g.id);
+  const next = tiles.next(ids, ids[focused.value], dx, dy);
+  if (next) {
+    focused.value = ids.indexOf(next);
+    tiles.reveal(next);
   }
 }
 
@@ -131,7 +98,7 @@ onUnmounted(() => {
               v-for="game in section.items"
               :key="game.id"
               v-memo="[game, game === selected]"
-              :ref="(element: any) => keep(game.id, element)"
+              :ref="(element: any) => tiles.keep(game.id, element)"
               class="flex flex-col gap-2"
               @tap="emit('pick', game)"
             >

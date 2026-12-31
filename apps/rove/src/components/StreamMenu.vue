@@ -1,5 +1,6 @@
 <script lang="ts" setup>
 import { computed, onUnmounted, ref } from 'nativescript-vue';
+import { useConfirm } from '../lib/focus';
 import { canFillScreen } from '../lib/fullScreen';
 import { watchNavigation } from '../lib/gamepads';
 import { settings } from '../lib/settings';
@@ -26,7 +27,7 @@ interface Item {
   change?: (step: number) => void;
 }
 
-const turningOff = ref(false);
+const { asking: turningOff, press: turnOff } = useConfirm(() => emit('turnOff'));
 const focused = ref({ row: 0, column: 0 });
 
 const actions: Item[] = [
@@ -69,13 +70,6 @@ function setVolume(value: number) {
   if (props.muted) {
     emit('update:muted', false);
   }
-}
-
-function turnOff() {
-  if (turningOff.value) {
-    emit('turnOff');
-  }
-  turningOff.value = !turningOff.value;
 }
 
 onUnmounted(
