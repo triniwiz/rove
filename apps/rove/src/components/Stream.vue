@@ -196,7 +196,7 @@ function leave() {
       />
 
       <TypeText v-if="panel === 'type'" :console="props.console" @back="closeMenu" />
-      <div v-else-if="panel" class="ns-dark absolute inset-0 bg-slate-950/85">
+      <div v-else-if="panel" class="ns-dark glass absolute inset-0">
         <FriendList v-if="panel === 'friends'" @back="closeMenu" />
         <GameList v-else :console="props.console" @pick="launch" @back="closeMenu" />
       </div>

@@ -36,7 +36,7 @@ onUnmounted(() => {
 
 <template>
   <div class="absolute left-0 right-0 top-0 flex flex-col items-center px-3 pt-3">
-    <div class="flex w-full max-w-2xl flex-col gap-4 rounded-3xl border border-white/10 bg-slate-900/90 p-5 landscape:gap-2 landscape:p-4">
+    <div class="flex w-full max-w-2xl flex-col gap-4 rounded-3xl glass border border-white/10 p-5 landscape:gap-2 landscape:p-4">
       <div class="flex flex-row items-center gap-3">
         <div class="flex flex-1 flex-col">
           <span class="text-lg font-semibold text-white">Type on your Xbox</span>

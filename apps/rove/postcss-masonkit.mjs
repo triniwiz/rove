@@ -15,6 +15,7 @@ const PREFIX = '--masonkit-keep-';
 
 // CSS properties MasonKit understands that `@nativescript/tailwind` removes.
 const MASON_PROPERTIES = new Set([
+  '-mason-backdrop',
   'aspect-ratio',
   'backdrop-filter',
   'background-attachment',

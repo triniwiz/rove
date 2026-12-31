@@ -59,6 +59,16 @@ Page {
   @apply bg-slate-900/10 text-slate-800 active:bg-slate-900/20 dark:bg-white/10 dark:text-slate-100 dark:active:bg-white/25;
 }
 
+@utility glass {
+  @apply bg-slate-900/90;
+
+  @variant ios {
+    @apply bg-slate-900/50;
+    backdrop-filter: blur(24px);
+    -mason-backdrop: system-dark;
+  }
+}
+
 @utility cover-shadow {
   box-shadow: 0 8px 20px rgba(2, 6, 23, 0.28);
 }
