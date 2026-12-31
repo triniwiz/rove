@@ -7,9 +7,9 @@ A remote play client. The app is NativeScript (Vue and MasonKit), and the protoc
 | Xbox | In progress |
 | PlayStation, PC, Switch | Planned |
 
-Rove runs on iOS, Android, Mac Catalyst, Windows and Linux. It streams at up to 1440p, lists the account's
+Rove runs on iOS, Android, Mac Catalyst, Windows, Linux and HarmonyOS. It streams at up to 1440p, lists the account's
 friends and the console's games, starts games, and reconnects by itself after short network drops. A keyboard
-works as a controller everywhere but on Android, on a Mac the mouse too, and phones get controls on screen.
+works as a controller everywhere but on Android and HarmonyOS, on a Mac the mouse too, and phones get controls on screen.
 
 ## Layout
 
@@ -20,10 +20,10 @@ works as a controller everywhere but on Android, on a Mac the mouse too, and pho
 | `crates/rove-core/` | Types and the `Session` trait that every backend shares. |
 | `crates/rove-xbox/` | Xbox: sign-in, consoles, signalling, and the data channel protocol. |
 | `crates/rove-bridge/` | The core as the app sees it: `call` and `request`, which pass JSON. |
-| `crates/rove-napi/` | The bridge as `rove.node`, for Windows, Linux and Xbox. |
+| `crates/rove-napi/` | The bridge as `rove.node`, for Windows, Linux, Xbox and HarmonyOS. |
 | `crates/rove-cli/` | `rove`, for trying a backend without the app. |
 | `crates/fake-xbox/` | A stand-in for Microsoft's services and a console. |
-| `crates/vendor/napi-sys/` | From NativeScript/canvas: finds Node-API in `nativescript.dll`. |
+| `crates/vendor/napi-sys/` | From NativeScript/canvas: finds Node-API in the NativeScript runtime on Windows and HarmonyOS. |
 
 ## How an Xbox stream works
 
@@ -45,12 +45,16 @@ The app needs the native library for the platform it runs on:
 ```bash
 scripts/build-ios.sh        # on macOS
 scripts/build-android.sh    # needs the Android NDK
+scripts/build-harmonyos.sh  # on macOS with DevEco Studio; `x64` as argument for emulators on Intel
 scripts/build-napi.sh       # on Windows or Linux, for that platform; `xbox` as argument on Windows
 cd apps/rove && npm install --force && npm run ios
 ```
 
 On a Mac, `scripts/run-catalyst.sh` builds the same app for Mac Catalyst and opens it. The NativeScript
 CLI can't build for Catalyst, so the script has it prepare the project and leaves the build to Xcode.
+
+HarmonyOS needs `@nativescript/harmonyos` in the app's `devDependencies` and a device or emulator that decodes
+H.264. The result is unsigned; `apps/rove/platforms/harmonyos` opens in DevEco Studio to sign it.
 
 `vendor/` holds a build of `@nativescript/canvas-gamepad` with vibration, until a release has it.
 
@@ -62,7 +66,7 @@ Rove is under Home Button Overrides in System Settings > Game Controllers. The m
 also changes the volume, types into a text box that is open on the console, and turns the console off.
 
 On a Mac, clicking the picture captures the mouse: it moves the right stick, and its buttons are the triggers
-and the right stick's press. Escape lets go of it. On Android, Back opens and closes the menu. On a touch screen, controls appear when no controller is
+and the right stick's press. Escape lets go of it. On Android and HarmonyOS, Back opens and closes the menu. On a touch screen, controls appear when no controller is
 connected.
 
 Controllers and the keyboard move through every screen. Settings changes the keys, the buttons and the mouse's speed. The microphone is off by default.
@@ -100,7 +104,7 @@ adb shell setprop debug.rove.services http://192.168.0.2:7780
 adb shell setprop debug.rove.autoplay 1
 ```
 
-On Windows and Linux they are in `development.json`, in the app's documents folder. For an app from
+On Windows, Linux and HarmonyOS they are in `development.json`, in the app's documents folder. For an app from
 `ns build windows` that is `%LOCALAPPDATA%\Packages\<package>\LocalState`, and on Linux
 `~/.local/share/org.nativescript.rove`:
 

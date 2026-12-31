@@ -68,7 +68,7 @@ onUnmounted(() => {
     </div>
     <Scroll class="absolute inset-0 h-full w-full">
       <main class="mx-auto flex w-full max-w-5xl flex-col gap-6 px-5 py-8">
-        <header class="flex flex-row items-center gap-4">
+        <header class="flex flex-row items-center gap-2">
           <h1 class="flex-1 text-4xl font-bold text-slate-900 dark:text-white">Games</h1>
           <button class="btn btn-quiet" :isEnabled="!loading" @tap="load">{{ loading ? 'Looking…' : 'Refresh' }}</button>
           <button class="btn btn-quiet" @tap="emit('back')">Back</button>

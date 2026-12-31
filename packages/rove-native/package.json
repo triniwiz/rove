@@ -11,7 +11,8 @@
       "android": "9.0.0",
       "windows": "1.0.0-beta.39",
       "linux": "0.1.0-alpha.16",
-      "xbox": "0.1.0"
+      "xbox": "0.1.0",
+      "harmonyos": "0.1.0-alpha.1"
     }
   }
 }

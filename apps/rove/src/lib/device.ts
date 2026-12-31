@@ -1,8 +1,9 @@
 import { Application, knownFolders, Utils, type AndroidActivityBackPressedEventData, type View } from '@nativescript/core';
 import { setZeroPlayoutDelay } from '@triniwiz/nativescript-webrtc';
+import { appWindow } from './appWindow';
 
 export const isMac = __APPLE__ && NSProcessInfo.processInfo.macCatalystApp;
-export const hasTouchScreen = __ANDROID__ || (__APPLE__ && !isMac);
+export const hasTouchScreen = __ANDROID__ || __HARMONYOS__ || (__APPLE__ && !isMac);
 
 /** The app's private directory. On a Mac, the documents folder is the user's own. */
 export function dataDirectory(): string {
@@ -68,6 +69,11 @@ export function keepAwake(): () => void {
   if (__LINUX__) {
     return inhibitScreenSaver();
   }
+  if (__HARMONYOS__) {
+    const window = appWindow();
+    window?.setWindowKeepScreenOn(true).catch(console.warn);
+    return () => window?.setWindowKeepScreenOn(false).catch(console.warn);
+  }
   return () => {};
 }
 
@@ -108,8 +114,13 @@ export function holdTouches(view: View) {
   }
 }
 
-/** Android's Back, until the returned function is called. `handler` returns whether it used it. */
+/** Back on Android and HarmonyOS, until the returned function is called. `handler` returns whether it used it. */
 export function watchBackButton(handler: () => boolean): () => void {
+  if (__HARMONYOS__) {
+    const listener = (args: any) => (args.cancel ||= handler());
+    Application.on('backPressed', listener);
+    return () => Application.off('backPressed', listener);
+  }
   if (!__ANDROID__) {
     return () => {};
   }
@@ -122,8 +133,13 @@ export function watchBackButton(handler: () => boolean): () => void {
   return () => Application.android.off('activityBackPressed', listener);
 }
 
-/** Hides Android's system bars, until the returned function is called. A swipe from the edge shows them for a moment. */
+/** Hides the system bars of Android and HarmonyOS, until the returned function is called. A swipe from the edge shows them for a moment. */
 export function hideSystemBars(): () => void {
+  if (__HARMONYOS__) {
+    const window = appWindow();
+    window?.setWindowSystemBarEnable([]).catch(console.warn);
+    return () => window?.setWindowSystemBarEnable(['status', 'navigation']).catch(console.warn);
+  }
   if (!__ANDROID__) {
     return () => {};
   }

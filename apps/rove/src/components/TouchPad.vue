@@ -22,10 +22,10 @@ const TOP = [
 /** On a narrow screen, the middle ones get their own row. */
 const TOP_PLACES = ['order-1', 'order-3 w-full justify-center landscape:order-2 landscape:w-auto', 'order-2 landscape:order-3'];
 const DPAD = [
-  [12, '▲', 'left-12 top-0'],
-  [14, '◀\uFE0E', 'left-0 top-12'],
-  [15, '▶\uFE0E', 'left-24 top-12'],
-  [13, '▼', 'left-12 top-24'],
+  [12, 'rotate-0', 'left-12 top-0'],
+  [14, '-rotate-90', 'left-0 top-12'],
+  [15, 'rotate-90', 'left-24 top-12'],
+  [13, 'rotate-180', 'left-12 top-24'],
 ] as [number, string, string][];
 const FACE = [
   [3, 'Y', 'left-12 top-0', 'text-amber-300'],
@@ -66,13 +66,13 @@ const shade = (button: number) => (pressed[button] ? 'bg-white/50' : 'bg-black/3
     <TouchStick :stick="0" />
     <div class="relative size-36">
       <div
-        v-for="[button, name, place] in DPAD"
+        v-for="[button, turn, place] in DPAD"
         :key="button"
         class="absolute flex size-12 items-center justify-center rounded-lg border-2 border-white/30"
         :class="[place, shade(button)]"
         @touch="touch(button, $event)"
       >
-        <span class="text-base text-white">{{ name }}</span>
+        <span class="text-base text-white" :class="turn">▲</span>
       </div>
     </div>
   </div>

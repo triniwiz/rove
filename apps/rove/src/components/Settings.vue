@@ -27,7 +27,7 @@ const connected = ref(false);
 const controller = ref(false);
 const focused = ref('quality');
 const tiles = useTiles();
-const hasKeyboard = !__ANDROID__;
+const hasKeyboard = !__ANDROID__ && !__HARMONYOS__;
 const mapped = computed(isMapped);
 const touches = (Object.entries(TOUCH) as [Touch, string][]).map(([value, name]) => ({ value, name }));
 const waitingKey = ref('');
