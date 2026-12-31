@@ -23,7 +23,7 @@ import ToggleSwitch from './ToggleSwitch.vue';
 
 const waitingFor = ref<number | null>(null);
 const connected = ref(false);
-const hasKeyboard = __APPLE__ || __WINDOWS__;
+const hasKeyboard = !__ANDROID__;
 const mapped = computed(isMapped);
 const touches = (Object.entries(TOUCH) as [Touch, string][]).map(([value, name]) => ({ value, name }));
 const waitingKey = ref('');

@@ -25,6 +25,28 @@ export function copyText(text: string) {
   }
 }
 
+const SESSION_BUS = 2;
+const SCREEN_SAVER = 'org.freedesktop.ScreenSaver';
+
+function callScreenSaver(method: string, parameters: any) {
+  const bus = g_bus_get_sync(SESSION_BUS, null, null);
+  return bus && parameters
+    ? g_dbus_connection_call_sync(bus, SCREEN_SAVER, '/org/freedesktop/ScreenSaver', SCREEN_SAVER, method, parameters, null, 0, 1000, null, null)
+    : null;
+}
+
+function inhibitScreenSaver(): () => void {
+  const reason = g_variant_parse(null, "('Rove', 'Playing')", null, null, null);
+  const cookie = callScreenSaver('Inhibit', reason);
+  g_variant_unref(reason);
+  return () => {
+    if (cookie) {
+      callScreenSaver('UnInhibit', cookie);
+      g_variant_unref(cookie);
+    }
+  };
+}
+
 /** Keeps the screen on, until the returned function is called. */
 export function keepAwake(): () => void {
   if (__APPLE__) {
@@ -41,6 +63,9 @@ export function keepAwake(): () => void {
     const request = new Windows.System.Display.DisplayRequest();
     request.RequestActive();
     return () => request.RequestRelease();
+  }
+  if (__LINUX__) {
+    return inhibitScreenSaver();
   }
   return () => {};
 }

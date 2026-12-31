@@ -1,5 +1,6 @@
 import type { Keys } from './gamepads';
 import { settings } from './settings';
+import { keysDown as linuxKeysDown } from './linuxKeyboard';
 import { guardControls, keysDown } from './windowsKeyboard';
 
 export interface KeyAction {
@@ -56,12 +57,12 @@ const NAMES: Record<number, string> = {
   82: 'Up arrow',
   224: 'Left Control',
   225: 'Left Shift',
-  226: __WINDOWS__ ? 'Left Alt' : 'Left Option',
-  227: __WINDOWS__ ? 'Left Windows' : 'Left Command',
+  226: __APPLE__ ? 'Left Option' : 'Left Alt',
+  227: __APPLE__ ? 'Left Command' : __LINUX__ ? 'Left Super' : 'Left Windows',
   228: 'Right Control',
   229: 'Right Shift',
-  230: __WINDOWS__ ? 'Right Alt' : 'Right Option',
-  231: __WINDOWS__ ? 'Right Windows' : 'Right Command',
+  230: __APPLE__ ? 'Right Option' : 'Right Alt',
+  231: __APPLE__ ? 'Right Command' : __LINUX__ ? 'Right Super' : 'Right Windows',
 };
 
 export function keyName(code: number): string {
@@ -123,6 +124,9 @@ function systemKeys(): ((code: number) => boolean) | null {
   if (__WINDOWS__) {
     guardControls(() => typing);
     return keysDown();
+  }
+  if (__LINUX__) {
+    return linuxKeysDown(() => typing);
   }
   return null;
 }

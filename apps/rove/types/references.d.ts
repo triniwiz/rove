@@ -30,5 +30,27 @@ declare namespace Microsoft.UI.Windowing {
 }
 
 declare function g_set_prgname(name: string): void;
+declare function g_bus_get_sync(type: number, cancellable: null, error: null): any;
+declare function g_dbus_connection_call_sync(
+  connection: any,
+  name: string,
+  path: string,
+  interfaceName: string,
+  method: string,
+  parameters: any,
+  replyType: null,
+  flags: number,
+  timeoutMs: number,
+  cancellable: null,
+  error: null,
+): any;
+declare function g_variant_parse(type: null, text: string, limit: null, end: null, error: null): any;
+declare function g_variant_unref(value: any): void;
+declare function g_signal_connect_data(object: any, signal: string, callback: any, data: null, destroyData: null, flags: number): number;
+declare function gtk_event_controller_key_new(): any;
+declare function gtk_event_controller_set_propagation_phase(controller: any, phase: number): void;
+declare function gtk_widget_add_controller(widget: any, controller: any): void;
+declare function gtk_window_fullscreen(window: any): void;
+declare function gtk_window_unfullscreen(window: any): void;
 
 declare const NSWinRT: any;

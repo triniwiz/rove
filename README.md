@@ -8,8 +8,8 @@ A remote play client. The app is NativeScript (Vue and MasonKit), and the protoc
 | PlayStation, PC, Switch | Planned |
 
 Rove runs on iOS, Android, Mac Catalyst, Windows and Linux. It streams at up to 1440p, lists the account's
-friends and the console's games, starts games, and reconnects by itself after short network drops. On Apple
-systems and Windows a keyboard works as a controller, on a Mac the mouse too, and phones get controls on screen.
+friends and the console's games, starts games, and reconnects by itself after short network drops. A keyboard
+works as a controller everywhere but on Android, on a Mac the mouse too, and phones get controls on screen.
 
 ## Layout
 
