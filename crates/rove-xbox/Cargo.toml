@@ -3,6 +3,7 @@ name = "rove-xbox"
 description = "Xbox remote play: sign-in, console discovery, and streaming over WebRTC."
 version.workspace = true
 edition.workspace = true
+license.workspace = true
 publish.workspace = true
 
 [dependencies]

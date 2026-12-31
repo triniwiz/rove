@@ -3,6 +3,7 @@ name = "rove-core"
 description = "Types and the Session trait shared by every remote play backend."
 version.workspace = true
 edition.workspace = true
+license.workspace = true
 publish.workspace = true
 
 [dependencies]

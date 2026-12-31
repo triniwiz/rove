@@ -118,3 +118,9 @@ On Windows, Linux and HarmonyOS they are in `development.json`, in the app's doc
 On Windows and Linux the core prints its warnings to stderr. `ROVE_LOG=debug` adds every request and its status.
 
 `cargo test --workspace` runs the client against the same stand-in, including packet loss.
+
+## License
+
+[MIT](LICENSE). `crates/vendor/napi-sys` (MIT) and `vendor/` (Apache-2.0) keep their own licenses.
+
+Rove isn't affiliated with or endorsed by Microsoft. Xbox is a trademark of Microsoft.

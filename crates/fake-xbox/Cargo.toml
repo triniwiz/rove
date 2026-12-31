@@ -3,6 +3,7 @@ name = "fake-xbox"
 description = "A local stand-in for Microsoft's services and an Xbox, for tests and for trying the app."
 version.workspace = true
 edition.workspace = true
+license.workspace = true
 publish.workspace = true
 
 [dependencies]

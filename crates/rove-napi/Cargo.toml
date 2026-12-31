@@ -3,6 +3,7 @@ name = "rove-napi"
 description = "rove.node: the bridge for NativeScript on Windows, Linux and Xbox."
 version.workspace = true
 edition.workspace = true
+license.workspace = true
 publish.workspace = true
 
 [lib]

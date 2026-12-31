@@ -1,6 +1,7 @@
 {
   "name": "@rove/native",
   "version": "0.1.0",
+  "license": "MIT",
   "private": true,
   "description": "Rove's Rust core for NativeScript.",
   "main": "index",

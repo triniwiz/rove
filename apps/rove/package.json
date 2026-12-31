@@ -2,6 +2,7 @@
   "name": "rove",
   "main": "src/app.ts",
   "version": "1.0.0",
+  "license": "MIT",
   "private": true,
   "dependencies": {
     "@nativescript/canvas-gamepad": "file:../../vendor/nativescript-canvas-gamepad-3.1.0-vibration.1.tgz",
