@@ -18,6 +18,12 @@ for platform in "$@"; do
     xbox) FILES=(platforms/xbox/x64/rove.node) ;;
     *) echo "unknown platform: $platform"; exit 1 ;;
   esac
+  for file in "${FILES[@]}"; do
+    if LC_ALL=C grep -rlaE '/Users/|(^|[^a-z])/home/|[A-Z]:[\\/]Users[\\/]' "$ROOT/$file"; then
+      echo "These contain paths of the computer they were built on. On Windows, build with CARGO_HOME outside your user folder."
+      exit 1
+    fi
+  done
   tar -c --uid 0 --gid 0 --uname '' --gname '' --no-xattrs --exclude .DS_Store -C "$ROOT" "$LICENSES" "${FILES[@]}" | gzip -9n > "$OUT/rove-core-$platform.tar.gz"
   node -e '
     const fs = require("fs"), [version, platform, archive] = process.argv.slice(1), file = "packages/rove-native/prebuilt.json";
