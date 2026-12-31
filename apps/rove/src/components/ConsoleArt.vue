@@ -1,11 +1,11 @@
 <script lang="ts" setup>
 import type { Shape } from '../lib/consoles';
 
-defineProps<{ shape: Shape; on: boolean }>();
+defineProps<{ shape: Shape; on: boolean; plain?: boolean }>();
 </script>
 
 <template>
-  <div class="flex h-44 w-full items-center justify-center rounded-2xl bg-slate-200 dark:bg-slate-700">
+  <div class="flex items-center justify-center" :class="plain ? '' : 'h-44 w-full rounded-2xl bg-slate-200 dark:bg-slate-700'">
     <div v-if="shape === 'series-x'" class="relative h-36 w-18 rounded-md border border-neutral-600 bg-neutral-900">
       <div class="absolute left-1 right-1 top-1 h-1 rounded-full bg-emerald-600" />
       <div class="absolute left-2 top-4 size-3 rounded-full" :class="on ? 'bg-white' : 'bg-neutral-600'" />

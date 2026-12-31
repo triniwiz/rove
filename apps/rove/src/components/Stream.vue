@@ -10,8 +10,10 @@ import { canCaptureMouse, captureMouse, mouseCaptured } from '../lib/mouse';
 import { settings } from '../lib/settings';
 import { useStream } from '../lib/stream';
 import { wantsTouchPad } from '../lib/touch';
+import Connecting from './Connecting.vue';
 import FriendList from './FriendList.vue';
 import GameList from './GameList.vue';
+import Spinner from './Spinner.vue';
 import StreamMenu from './StreamMenu.vue';
 import TouchPad from './TouchPad.vue';
 import TypeText from './TypeText.vue';
@@ -160,7 +162,16 @@ function leave() {
 
       <TouchPad v-if="touchPad" />
 
-      <div v-if="status" class="absolute inset-0 flex flex-col items-center justify-center gap-4 bg-black/60 px-8">
+      <Connecting
+        v-if="state === 'waking' || state === 'connecting'"
+        :console="props.console"
+        :game="props.game"
+        :step="state === 'waking' ? 0 : 1"
+        :status="status"
+        @cancel="leave"
+      />
+      <div v-else-if="status" class="absolute inset-0 flex flex-col items-center justify-center gap-4 bg-black/60 px-8">
+        <Spinner v-if="state === 'reconnecting'" />
         <span class="text-center text-xl font-semibold text-white">{{ status }}</span>
         <div class="flex flex-row flex-wrap justify-center gap-3">
           <button v-if="state === 'ended'" class="btn btn-main" @tap="retry">Try again</button>

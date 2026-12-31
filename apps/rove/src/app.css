@@ -38,7 +38,50 @@ Page {
   background: #000000;
 }
 
+@theme inline {
+  --animate-spinner: spinner 1s linear infinite;
+  --animate-breathe: breathe 2s ease-in-out infinite;
+  --animate-ring: ring 2.4s ease-out infinite;
+  --animate-ring-late: ring 2.4s ease-out 1.2s infinite both;
+
+  @keyframes spinner {
+    0% {
+      transform: rotate(0deg);
+    }
+    100% {
+      transform: rotate(360deg);
+    }
+  }
+
+  @keyframes breathe {
+    0% {
+      opacity: 1;
+    }
+    50% {
+      opacity: 0.45;
+    }
+    100% {
+      opacity: 1;
+    }
+  }
+
+  @keyframes ring {
+    0% {
+      transform: scale(0.55);
+      opacity: 0.7;
+    }
+    100% {
+      transform: scale(1.15);
+      opacity: 0;
+    }
+  }
+}
+
 /* Shared building blocks, composed from Tailwind utilities. */
+@utility bone {
+  @apply rounded-full bg-slate-900/10 dark:bg-white/10;
+}
+
 @utility card {
   @apply rounded-3xl border border-white/70 bg-white/75 p-6 dark:border-white/10 dark:bg-slate-900/70;
 }

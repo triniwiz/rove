@@ -25,6 +25,7 @@ import ConsoleArt from './ConsoleArt.vue';
 import Friends from './Friends.vue';
 import Games from './Games.vue';
 import Settings from './Settings.vue';
+import Spinner from './Spinner.vue';
 import Stream from './Stream.vue';
 
 const POWER_COLORS = { on: 'bg-emerald-500', standby: 'bg-amber-500', off: 'bg-slate-400' };
@@ -152,10 +153,10 @@ function play(console: Console) {
     <Page actionBarHidden="true" @navigatedTo="show" @navigatingFrom="hide">
       <Scroll>
         <main class="mx-auto flex w-full max-w-5xl flex-col gap-6 px-5 py-8">
-          <header class="flex flex-row flex-wrap items-center gap-3">
-            <h1 class="grow text-4xl font-bold text-slate-900 dark:text-white">Rove</h1>
-            <button v-if="signedIn" class="btn btn-quiet border-2" :class="headerClass(0)" @tap="openFriends">{{ friendsOnline ? `Friends (${friendsOnline})` : 'Friends' }}</button>
-            <button v-if="signedIn" class="btn btn-quiet border-2" :class="headerClass(1)" @tap="openSettings">Settings</button>
+          <header class="flex flex-row flex-wrap items-center gap-2">
+            <h1 class="grow text-4xl phone:text-3xl font-bold text-slate-900 dark:text-white">Rove</h1>
+            <button v-if="signedIn" class="btn btn-quiet border-2 phone:px-4" :class="headerClass(0)" @tap="openFriends">{{ friendsOnline ? `Friends (${friendsOnline})` : 'Friends' }}</button>
+            <button v-if="signedIn" class="btn btn-quiet border-2 phone:px-4" :class="headerClass(1)" @tap="openSettings">Settings</button>
           </header>
 
           <p v-if="error" class="card text-base text-red-600 dark:text-red-400">{{ error }}</p>
@@ -168,6 +169,10 @@ function play(console: Console) {
             <div class="flex flex-row flex-wrap items-center gap-4">
               <span class="text-5xl font-bold text-emerald-600 dark:text-emerald-400">{{ signInCode.userCode }}</span>
               <button class="btn btn-quiet" @tap="copyCode">{{ copied ? 'Copied' : 'Copy' }}</button>
+            </div>
+            <div class="flex flex-row items-center gap-3">
+              <Spinner />
+              <span class="text-sm text-slate-600 dark:text-slate-400">Waiting for you to sign in…</span>
             </div>
             <div class="flex flex-row flex-wrap gap-3">
               <button class="btn btn-main" @tap="Utils.openUrl(signInCode.verificationUri)">Open the page</button>
@@ -196,6 +201,17 @@ function play(console: Console) {
             <p v-if="consoles && !list.length" class="card text-base text-slate-600 dark:text-slate-400">
               No consoles found. Turn on Remote features on your Xbox, and check that it uses this account.
             </p>
+            <div v-if="loading && !consoles" class="grid grid-cols-[repeat(auto-fill,minmax(280,1fr))] gap-4">
+              <div v-for="i in 2" :key="i" class="card flex animate-breathe flex-col gap-4 p-4">
+                <div class="bone h-44 w-full rounded-2xl" />
+                <div class="flex flex-col gap-3 px-2">
+                  <div class="bone h-3 w-24" />
+                  <div class="bone h-5 w-40" />
+                  <div class="bone h-3 w-32" />
+                </div>
+                <div class="bone h-12 w-full rounded-2xl" />
+              </div>
+            </div>
             <div class="grid grid-cols-[repeat(auto-fill,minmax(280,1fr))] gap-4">
               <article
                 v-for="(item, i) in list"

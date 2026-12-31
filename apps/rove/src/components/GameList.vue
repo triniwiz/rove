@@ -89,7 +89,12 @@ onUnmounted(() => {
         <p v-else-if="games && !found.length" class="card text-base text-slate-600 dark:text-slate-400">
           {{ query.trim() ? `Nothing installed is called “${query.trim()}”.` : 'Nothing is installed on this console.' }}
         </p>
-        <p v-else-if="!games" class="card text-base text-slate-600 dark:text-slate-400">Asking your Xbox what it has…</p>
+        <div v-else-if="!games" class="grid grid-cols-[repeat(auto-fill,minmax(150,1fr))] gap-4">
+          <div v-for="i in 10" :key="i" class="flex animate-breathe flex-col items-center gap-3">
+            <div class="bone aspect-square w-full rounded-3xl" />
+            <div class="bone h-3 w-24" />
+          </div>
+        </div>
 
         <section v-for="section in sections" :key="section.name" class="flex flex-col gap-4">
           <h2 class="text-2xl font-bold text-slate-900 dark:text-white">{{ section.name }}</h2>

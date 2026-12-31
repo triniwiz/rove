@@ -31,7 +31,15 @@ onUnmounted(stopNavigation);
       </header>
 
       <p v-if="error" class="card text-base text-red-600 dark:text-red-400">{{ error }}</p>
-      <p v-else-if="!friends" class="card text-base text-slate-600 dark:text-slate-400">Looking for your friends…</p>
+      <div v-else-if="!friends" class="grid grid-cols-[repeat(auto-fill,minmax(280,1fr))] gap-4">
+        <div v-for="i in 6" :key="i" class="card flex animate-breathe flex-row items-center gap-4 p-4">
+          <div class="bone size-16" />
+          <div class="flex flex-1 flex-col gap-3">
+            <div class="bone h-4 w-32" />
+            <div class="bone h-3 w-20" />
+          </div>
+        </div>
+      </div>
       <p v-else-if="!friends.length" class="card text-base text-slate-600 dark:text-slate-400">This account has no friends on Xbox yet.</p>
 
       <section v-for="section in sections" :key="section.name" class="flex flex-col gap-4">
