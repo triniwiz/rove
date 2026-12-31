@@ -36,6 +36,8 @@ const RESTART_AFTER_MS = 20_000;
 /** How long to keep starting over. */
 const GIVE_UP_AFTER_MS = 180_000;
 const RESTART_PAUSE_MS = 2_000;
+const SHORT_STREAM_MS = 120_000;
+const MAX_SHORT_STREAMS = 3;
 
 type MenuHandlers = Pick<GamepadHandlers, 'onMenu' | 'isPaused'>;
 
@@ -64,6 +66,8 @@ export function useStream(console_: Console, menu: MenuHandlers) {
   let timer: ReturnType<typeof setTimeout> | undefined;
   /** When the console was lost, until it's back. */
   let lostAt = 0;
+  let streamingSince = 0;
+  let shortStreams = 0;
   let stopped = false;
 
   function start() {
@@ -81,6 +85,7 @@ export function useStream(console_: Console, menu: MenuHandlers) {
         }
         if (next === 'streaming') {
           lostAt = 0;
+          streamingSince ||= Date.now();
           clearTimeout(timer);
         } else if (next === 'reconnecting') {
           lostAt = Date.now();
@@ -117,6 +122,14 @@ export function useStream(console_: Console, menu: MenuHandlers) {
     clearTimeout(timer);
     lostAt ||= Date.now();
     drop();
+    if (streamingSince) {
+      shortStreams = lostAt - streamingSince < SHORT_STREAM_MS ? shortStreams + 1 : 0;
+      streamingSince = 0;
+    }
+    if (shortStreams >= MAX_SHORT_STREAMS) {
+      finish('The Xbox keeps ending the stream soon after it starts');
+      return;
+    }
     if (Date.now() - lostAt > GIVE_UP_AFTER_MS) {
       finish(message);
       return;
@@ -138,6 +151,8 @@ export function useStream(console_: Console, menu: MenuHandlers) {
     }
     stopped = true;
     lostAt = 0;
+    streamingSince = 0;
+    shortStreams = 0;
     clearTimeout(timer);
     drop();
     media.value = null;
@@ -388,7 +403,7 @@ function preferH264(transceiver: ReturnType<RTCPeerConnection['addTransceiver']>
 /**
  * Consoles ask for no playout delay, and WebRTC then gives pictures no time to be shown at. When one has
  * a time all the same, often the first, it takes every later one for late and drops it. Not offering the
- * extension avoids that, for about 14 ms of buffering.
+ * extension avoids that.
  */
 function withoutPlayoutDelay(sdp: string) {
   return sdp.replace(/a=extmap:.*playout-delay\r\n/g, '');
