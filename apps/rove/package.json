@@ -13,6 +13,7 @@
   },
   "devDependencies": {
     "@nativescript/android": "9.2.1-next.2026-12-23-51376665294",
+    "@nativescript/harmonyos": "0.1.0-alpha.1",
     "@nativescript/ios": "9.2.2-next.2026-12-30-52649291875",
     "@nativescript/linux": "0.1.0-beta.0",
     "@nativescript/tailwind": "~4.0.10",
@@ -35,6 +36,7 @@
   "scripts": {
     "windows": "ns run windows",
     "linux": "ns run linux",
+    "harmonyos": "ns run harmonyos",
     "ios": "ns run ios",
     "android": "ns run android",
     "clean": "ns clean"

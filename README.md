@@ -53,8 +53,7 @@ cd apps/rove && npm install --force && npm run ios
 On a Mac, `scripts/run-catalyst.sh` builds the same app for Mac Catalyst and opens it. The NativeScript
 CLI can't build for Catalyst, so the script has it prepare the project and leaves the build to Xcode.
 
-HarmonyOS needs `@nativescript/harmonyos` in the app's `devDependencies` and a device or emulator that decodes
-H.264. The result is unsigned; `apps/rove/platforms/harmonyos` opens in DevEco Studio to sign it.
+HarmonyOS needs a device or emulator that decodes H.264. The result is unsigned; `apps/rove/platforms/harmonyos` opens in DevEco Studio to sign it.
 
 `vendor/` holds a build of `@nativescript/canvas-gamepad` with vibration, until a release has it.
 
