@@ -96,10 +96,8 @@ onUnmounted(() => {
 
 <template>
   <div class="relative h-full w-full">
-    <div v-if="art" class="absolute left-0 right-0 top-0 h-3/4 opacity-60">
-      <div class="h-full w-full overflow-hidden" :style="{ maskImage: FADE }">
-        <img :src="art" class="h-full w-full object-cover" />
-      </div>
+    <div v-if="art" class="absolute left-0 right-0 top-0 h-3/4 overflow-hidden opacity-60" :style="{ maskImage: FADE }">
+      <img :src="art" class="h-full w-full object-cover" />
     </div>
     <Scroll class="absolute inset-0 h-full w-full">
       <main class="mx-auto flex w-full max-w-5xl flex-col gap-6 px-5 py-8">

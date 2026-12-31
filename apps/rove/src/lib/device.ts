@@ -1,4 +1,5 @@
 import { Application, knownFolders, Utils, type AndroidActivityBackPressedEventData, type View } from '@nativescript/core';
+import { setZeroPlayoutDelay } from '@triniwiz/nativescript-webrtc';
 
 export const isMac = __APPLE__ && NSProcessInfo.processInfo.macCatalystApp;
 export const hasTouchScreen = __ANDROID__ || (__APPLE__ && !isMac);
@@ -97,6 +98,7 @@ export function preparePlayback() {
     config.categoryOptions = AVAudioSessionCategoryOptions.DefaultToSpeaker | AVAudioSessionCategoryOptions.AllowBluetoothA2DP;
     RTCAudioSessionConfiguration.setWebRTCConfiguration(config);
   }
+  setZeroPlayoutDelay(true);
 }
 
 /** Keeps a list from scrolling while a finger moves something in it. */
