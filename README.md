@@ -1,3 +1,5 @@
+<img src="apps/rove/App_Resources/Linux/icon.png" width="128" alt="Rove's icon">
+
 # Rove
 
 A remote play client. The app is NativeScript (Vue and MasonKit), and the protocols are written in Rust.
