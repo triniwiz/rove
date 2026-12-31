@@ -7,9 +7,9 @@ A remote play client. The app is NativeScript (Vue and MasonKit), and the protoc
 | Xbox | In progress |
 | PlayStation, PC, Switch | Planned |
 
-Rove runs on iOS, Android and Mac Catalyst. It streams at up to 1440p, lists the account's friends and the
-console's games, starts games, and reconnects by itself after short network drops. On Apple systems a keyboard
-works as a controller, on a Mac the mouse too, and phones get controls on screen.
+Rove runs on iOS, Android, Mac Catalyst, Windows and Linux. It streams at up to 1440p, lists the account's
+friends and the console's games, starts games, and reconnects by itself after short network drops. On Apple
+systems a keyboard works as a controller, on a Mac the mouse too, and phones get controls on screen.
 
 ## Layout
 
@@ -97,6 +97,13 @@ properties, and `fake-xbox` has to listen on the computer's own address:
 ```bash
 adb shell setprop debug.rove.services http://192.168.0.2:7780
 adb shell setprop debug.rove.autoplay 1
+```
+
+On Windows and Linux they are in `development.json`, in the app's documents folder. For an app from
+`ns build windows` that is `%LOCALAPPDATA%\Packages\<package>\LocalState`:
+
+```json
+{ "ROVE_SERVICES": "http://192.168.0.2:7780", "ROVE_AUTOPLAY": "1" }
 ```
 
 `cargo test --workspace` runs the client against the same stand-in, including packet loss.

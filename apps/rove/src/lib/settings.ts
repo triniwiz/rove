@@ -54,7 +54,7 @@ function read() {
     microphone: false,
   };
   try {
-    const saved = JSON.parse(ApplicationSettings.getString(KEY, '{}'));
+    const saved = JSON.parse(ApplicationSettings.getString(KEY, '{}') ?? '{}');
     const sorted = Array.isArray(saved.buttons) ? [...saved.buttons].sort((a, b) => a - b) : [];
     return {
       quality: saved.quality in QUALITIES ? (saved.quality as Quality) : defaults.quality,

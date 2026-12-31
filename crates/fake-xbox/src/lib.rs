@@ -396,6 +396,7 @@ struct Console {
     seen: Sender<Seen>,
     audio: Option<Mid>,
     video: Option<Mid>,
+    resent_types: Vec<u8>,
     labels: HashMap<ChannelId, String>,
     outbox: Vec<(ChannelId, bool, Vec<u8>)>,
     connected: bool,
@@ -416,6 +417,7 @@ impl Console {
             seen,
             audio: None,
             video: None,
+            resent_types: Vec::new(),
             labels: HashMap::new(),
             outbox: Vec::new(),
             connected: false,
@@ -475,9 +477,8 @@ impl Console {
                 Output::Transmit(t) => {
                     // Only video packets are this big, and a frame has more of them than get lost
                     // here, so what's lost is always part of a single frame.
-                    // The payload types of resent video, which the client's offer sets. RTP headers
-                    // aren't encrypted.
-                    let resent = matches!(t.contents[1] & 0x7f, 103 | 105 | 107) && t.contents[0] >> 6 == 2;
+                    // RTP headers aren't encrypted.
+                    let resent = self.resent_types.contains(&(t.contents[1] & 0x7f)) && t.contents[0] >> 6 == 2;
                     if resent && !self.script.resend {
                         continue;
                     }
@@ -498,7 +499,11 @@ impl Console {
         match event {
             Event::Connected => self.connected = true,
             Event::MediaAdded(m) if m.kind == MediaKind::Audio => self.audio = Some(m.mid),
-            Event::MediaAdded(m) => self.video = Some(m.mid),
+            Event::MediaAdded(m) => {
+                self.video = Some(m.mid);
+                let writer = self.rtc.writer(m.mid).unwrap();
+                self.resent_types = writer.payload_params().filter_map(|p| p.resend()).map(|pt| *pt).collect();
+            }
             Event::MediaData(data) if self.audio == Some(data.mid) && !self.heard => {
                 self.heard = true;
                 self.seen.send(Seen::Voice).ok();

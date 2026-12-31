@@ -14,3 +14,10 @@ declare class RoveBridge extends NSObject {
   static readonly pointerButtons: number;
   static takePointerMovement(): CGPoint;
 }
+
+declare namespace Windows.System.Display {
+  class DisplayRequest {
+    RequestActive(): void;
+    RequestRelease(): void;
+  }
+}

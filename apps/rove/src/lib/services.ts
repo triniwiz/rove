@@ -1,3 +1,5 @@
+import { File, knownFolders, path } from '@nativescript/core';
+
 /**
  * Environment variables for development builds:
  *
@@ -6,10 +8,15 @@
  *   With ROVE_AUTOPLAY=list it stops at the list of consoles.
  *
  * On Android they are system properties: `adb shell setprop debug.rove.autoplay 1`.
+ * On Windows and Linux they are in `development.json`, in the app's documents folder.
  */
 function variable(name: string): string | undefined {
   if (__DEV__ && __APPLE__) {
     return NSProcessInfo.processInfo.environment.objectForKey(name) ?? undefined;
+  }
+  if (__DEV__ && (__WINDOWS__ || __LINUX__)) {
+    const file = path.join(knownFolders.documents().path, 'development.json');
+    return File.exists(file) ? JSON.parse(File.fromPath(file).readTextSync())[name] : undefined;
   }
   if (__DEV__ && __ANDROID__) {
     const property = `debug.${name.toLowerCase().replace('_', '.')}`;

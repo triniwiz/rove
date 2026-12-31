@@ -37,6 +37,11 @@ export function keepAwake(): () => void {
     window?.addFlags(flag);
     return () => window?.clearFlags(flag);
   }
+  if (__WINDOWS__) {
+    const request = new Windows.System.Display.DisplayRequest();
+    request.RequestActive();
+    return () => request.RequestRelease();
+  }
   return () => {};
 }
 
