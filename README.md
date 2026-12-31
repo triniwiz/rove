@@ -11,6 +11,10 @@ Rove runs on iOS, Android, Mac Catalyst, Windows, Linux and HarmonyOS. It stream
 friends and the console's games, starts games, and reconnects by itself after short network drops. A keyboard
 works as a controller everywhere but on Android and HarmonyOS, on a Mac the mouse too, and phones get controls on screen.
 
+| | |
+| --- | --- |
+| ![The list of consoles](docs/screenshots/consoles.png) | ![The menu over a stream](docs/screenshots/stream.png) |
+
 ## Layout
 
 | Path | |
