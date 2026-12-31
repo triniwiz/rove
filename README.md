@@ -56,9 +56,10 @@ CLI can't build for Catalyst, so the script has it prepare the project and leave
 
 ## Controls
 
-Holding View and Menu for a second opens Rove's menu during a stream, and so does Escape. Its Xbox button
-opens the guide where the system keeps that button to itself. The menu also changes the volume, types into a
-text box that is open on the console, and turns the console off.
+Holding View and Menu for a second opens Rove's menu during a stream, and so does Escape. Pressing them together
+for less than that is the Xbox button, for systems that keep the real one to themselves. macOS 26 does, unless
+Rove is under Home Button Overrides in System Settings > Game Controllers. The menu has an Xbox button too. It
+also changes the volume, types into a text box that is open on the console, and turns the console off.
 
 On a Mac, clicking the picture captures the mouse: it moves the right stick, and its buttons are the triggers
 and the right stick's press. Escape lets go of it. On Android, Back opens and closes the menu. On a touch screen, controls appear when no controller is

@@ -104,13 +104,13 @@ export function watchGamepads(handlers: GamepadHandlers): GamepadWatch {
   const held = new Map<number, number>();
   /** What was pressed in the app's menu stays there until it's let go. */
   const blocked = new Set<number>();
-  let homeUntil = 0;
+  const homeUntil = new Map<number, number>();
   /** The keyboard, mouse or screen stands in for the first controller when there is none. */
   let standIn = false;
   let escaped = false;
 
   function report(pad: Pad) {
-    if (pad.index === 0 && Date.now() < homeUntil) {
+    if (Date.now() < (homeUntil.get(pad.index) ?? 0)) {
       pad.buttons[HOME] = 1;
     }
     const previous = last.get(pad.index);
@@ -152,10 +152,15 @@ export function watchGamepads(handlers: GamepadHandlers): GamepadWatch {
           held.set(raw.index, Infinity);
           handlers.onMenu();
         }
+      } else if (held.has(raw.index) && raw.buttons[VIEW] <= 0.5 && raw.buttons[MENU] <= 0.5) {
+        if (held.get(raw.index) !== Infinity && !handlers.isPaused()) {
+          homeUntil.set(raw.index, Date.now() + HOME_PRESS_MS);
+        }
+        held.delete(raw.index);
+      }
+      if (held.has(raw.index)) {
         // The console would act on them too.
         raw.buttons[VIEW] = raw.buttons[MENU] = 0;
-      } else {
-        held.delete(raw.index);
       }
       const pad = raw.index === 0 && keys ? withKeys(mapped(raw), keys) : mapped(raw);
       if (handlers.isPaused()) {
@@ -170,7 +175,7 @@ export function watchGamepads(handlers: GamepadHandlers): GamepadWatch {
   return {
     pressHome() {
       standIn ||= !getGamepads()[0];
-      homeUntil = Date.now() + HOME_PRESS_MS;
+      homeUntil.set(0, Date.now() + HOME_PRESS_MS);
     },
     stop() {
       clearInterval(timer);

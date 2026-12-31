@@ -122,6 +122,9 @@ function leave() {
           <p class="text-sm text-slate-600 dark:text-slate-400">
             {{ connected ? 'Choose a button, then press the one you want to use for it.' : 'Connect a controller to change its buttons.' }}
           </p>
+          <p class="text-sm text-slate-600 dark:text-slate-400">
+            During a stream, press View and Menu together for the Xbox button. Hold them for Rove’s menu.
+          </p>
           <div class="grid grid-cols-[repeat(auto-fill,minmax(260,1fr))] gap-3">
             <button
               v-for="(name, i) in BUTTONS"
