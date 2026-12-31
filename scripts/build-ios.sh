@@ -2,6 +2,8 @@
 # Builds the Rust core for iOS and Mac Catalyst into packages/rove-native/platforms/ios/RoveCore.xcframework.
 set -euo pipefail
 cd "$(dirname "$0")/.."
+. scripts/paths.sh
+export RUSTFLAGS="${RUSTFLAGS:-} $REMAP"
 export IPHONEOS_DEPLOYMENT_TARGET=16.0
 TARGETS=(aarch64-apple-ios aarch64-apple-ios-sim x86_64-apple-ios aarch64-apple-ios-macabi)
 for t in "${TARGETS[@]}"; do FLAGS+=(--target "$t"); done

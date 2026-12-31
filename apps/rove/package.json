@@ -35,6 +35,7 @@
     "@nativescript/core": "https://pkg.pr.new/@nativescript/core@0ec21a6"
   },
   "scripts": {
+    "native": "node ../../scripts/get-native.mjs",
     "windows": "ns run windows",
     "linux": "ns run linux",
     "harmonyos": "ns run harmonyos",

@@ -1,6 +1,8 @@
 #!/bin/bash
 set -euo pipefail
 cd "$(dirname "$0")/.."
+. scripts/paths.sh
+export RUSTFLAGS="${RUSTFLAGS:-} $REMAP"
 export OHOS_NATIVE=${OHOS_NATIVE:-/Applications/DevEco-Studio.app/Contents/sdk/default/openharmony/native}
 [ -d "$OHOS_NATIVE" ] || { echo "Set OHOS_NATIVE to the native folder of the OpenHarmony SDK"; exit 1; }
 BIN=$OHOS_NATIVE/llvm/bin

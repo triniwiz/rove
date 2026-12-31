@@ -2,6 +2,7 @@
 # Builds the Rust core for Android into packages/rove-native/platforms/android/jniLibs.
 set -euo pipefail
 cd "$(dirname "$0")/.."
+. scripts/paths.sh
 SDK="${ANDROID_HOME:-$HOME/Library/Android/sdk}"
 NDK="${ANDROID_NDK_HOME:-$(ls -d "$SDK"/ndk/* | sort -V | tail -1)}"
 BIN=$(echo "$NDK"/toolchains/llvm/prebuilt/*/bin)
@@ -19,7 +20,7 @@ for abi in "${ABIS[@]}"; do
   export "CC_$under=$BIN/$clang$API-clang" "AR_$under=$BIN/llvm-ar"
   export "CARGO_TARGET_${upper}_LINKER=$BIN/$clang$API-clang"
   # Android 15 devices may use 16 KB memory pages.
-  export "CARGO_TARGET_${upper}_RUSTFLAGS=-C link-arg=-Wl,-z,max-page-size=16384"
+  export "CARGO_TARGET_${upper}_RUSTFLAGS=-C link-arg=-Wl,-z,max-page-size=16384 $REMAP"
   FLAGS+=(--target "$rust")
 done
 cargo build -p rove-bridge --release "${FLAGS[@]}"

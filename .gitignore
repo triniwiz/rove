@@ -13,3 +13,4 @@ tmp/
 /packages/rove-native/platforms/android/jniLibs/
 /packages/rove-native/platforms/android/*.aar
 *.node
+/packages/rove-native/THIRD-PARTY-LICENSES.txt
