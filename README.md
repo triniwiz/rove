@@ -43,9 +43,8 @@ npm run native ios
 npm run ios
 ```
 
-Use `android`, `linux` or `harmonyos` in place of `ios` for the others. `npm run native` downloads Rove's Rust core, so
-you don't need Rust. Mac Catalyst has [its own script](docs/building.md#mac-catalyst), and Windows needs the core
-[built from source](docs/building.md).
+Use `android`, `windows`, `linux` or `harmonyos` in place of `ios` for the others. `npm run native` downloads Rove's Rust
+core, so you don't need Rust. For Mac Catalyst, download `ios` and use [its own script](docs/building.md#mac-catalyst).
 
 ## Controls
 

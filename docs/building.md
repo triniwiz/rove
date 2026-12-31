@@ -1,7 +1,7 @@
 # Building
 
-`npm run native <platform>` in `apps/rove` downloads the core, so this is only for changing the Rust code, or for a
-platform without a download.
+`npm run native <platform>` in `apps/rove` downloads the core, so building it is only for changing the
+Rust code.
 
 ## What you need
 
