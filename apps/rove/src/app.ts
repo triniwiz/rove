@@ -1,3 +1,4 @@
+import './lib/program';
 import { createApp, registerElement } from 'nativescript-vue';
 import { View } from '@triniwiz/nativescript-masonkit';
 import { installMasonKit } from '@triniwiz/nativescript-masonkit/vue';

@@ -100,7 +100,8 @@ adb shell setprop debug.rove.autoplay 1
 ```
 
 On Windows and Linux they are in `development.json`, in the app's documents folder. For an app from
-`ns build windows` that is `%LOCALAPPDATA%\Packages\<package>\LocalState`:
+`ns build windows` that is `%LOCALAPPDATA%\Packages\<package>\LocalState`, and on Linux
+`~/.local/share/org.nativescript.rove`:
 
 ```json
 { "ROVE_SERVICES": "http://192.168.0.2:7780", "ROVE_AUTOPLAY": "1" }

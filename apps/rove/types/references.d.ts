@@ -21,3 +21,5 @@ declare namespace Windows.System.Display {
     RequestRelease(): void;
   }
 }
+
+declare function g_set_prgname(name: string): void;
