@@ -24,6 +24,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         address: Some(address),
         port,
         more_games,
+        resend: true,
         ..Default::default()
     });
     println!("listening on {}", fake.base);
