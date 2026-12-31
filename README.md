@@ -44,7 +44,17 @@ stop working at any time.
 
 ## Building
 
-The app needs the native library for the platform it runs on:
+The core is Rust, so you need [Rust](https://rustup.rs) 1.89 or newer, Node.js with npm, and for each platform:
+
+| Platform | Also needed | Rust targets |
+| --- | --- | --- |
+| iOS, Mac Catalyst | Xcode | `rustup target add aarch64-apple-ios aarch64-apple-ios-sim x86_64-apple-ios aarch64-apple-ios-macabi` |
+| Android | Android SDK and NDK, in `ANDROID_HOME` | `rustup target add aarch64-linux-android armv7-linux-androideabi x86_64-linux-android` |
+| HarmonyOS | DevEco Studio, or `OHOS_NATIVE` set to the SDK's `native` folder | `rustup target add aarch64-unknown-linux-ohos x86_64-unknown-linux-ohos` |
+| Windows, Xbox | Visual Studio's C++ tools, Git Bash, and NASM or `AWS_LC_SYS_PREBUILT_NASM=1` | The default one |
+| Linux | A C compiler | The default one |
+
+Then build the native library for the platform the app runs on:
 
 ```bash
 scripts/build-ios.sh        # on macOS
