@@ -1,3 +1,4 @@
+pub mod account;
 mod crypto;
 pub mod discovery;
 mod error;

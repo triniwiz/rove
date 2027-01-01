@@ -9,6 +9,7 @@ const FIELDS: &str = "AP-Ssid: 001122\r\nPS5-Mac: 0a0b0c0d0e0f\r\nPS5-RegistKey:
 
 fn values() -> Values {
     Values {
+        sign_in: None,
         client_type: "test-client".into(),
         vector_key: [7; 16],
         register_key: std::array::from_fn(|i| (i * 31 % 251) as u8),

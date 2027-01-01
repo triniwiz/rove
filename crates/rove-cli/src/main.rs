@@ -11,7 +11,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use rove_core::{EndReason, Session, StreamEvent};
-use rove_playstation::{pairing::Pairing, Values};
+use rove_playstation::{account::SignIn, pairing::Pairing, Values};
 use rove_xbox::api::Client;
 use rove_xbox::auth::{Auth, Poll, Tokens};
 use rove_xbox::games::{Endpoints, Remote};
@@ -31,7 +31,8 @@ const USAGE: &str = "usage:
   rove xbox off <id>                   turn a console off
   rove xbox stream <id> [file.h264]    show the stream in ffplay, or save the video
   rove playstation consoles            find the PlayStations on this network
-  rove playstation pair <account id> <code> [address]
+  rove playstation login               sign in once, to find the account's number
+  rove playstation pair <code> [address]
                                        pair with the PlayStation that shows the code
 
 Set RUST_LOG=debug for details.";
@@ -52,8 +53,9 @@ fn main() -> ExitCode {
         ["xbox", "stream", id] => stream(id, None),
         ["xbox", "stream", id, file] => stream(id, Some(file)),
         ["playstation", "consoles"] => playstations(),
-        ["playstation", "pair", account, code] => pair(account, code, None),
-        ["playstation", "pair", account, code, address] => pair(account, code, Some(address)),
+        ["playstation", "login"] => playstation_login(),
+        ["playstation", "pair", code] => pair(code, None),
+        ["playstation", "pair", code, address] => pair(code, Some(address)),
         _ => {
             eprintln!("{USAGE}");
             return ExitCode::from(2);
@@ -79,9 +81,28 @@ fn playstations() -> Result<()> {
     Ok(())
 }
 
-fn pair(account: &str, code: &str, address: Option<&str>) -> Result<()> {
-    let (account, code) = (account.parse()?, code.parse()?);
-    let values = Values::read(&config_path("playstation-values.json")?)?;
+fn playstation_values() -> Result<Values> {
+    Ok(Values::read(&config_path("playstation-values.json")?)?)
+}
+
+fn playstation_login() -> Result<()> {
+    let sign_in = SignIn::new(&playstation_values()?)?;
+    println!("Open this page and sign in:\n\n{}\n", sign_in.page());
+    println!("You end up on an almost empty page. Paste its whole address here and press Enter:");
+    let mut address = String::new();
+    std::io::stdin().read_line(&mut address)?;
+    let account = sign_in.finish(&address)?;
+    save_private(config_path("playstation-account")?, account.to_string().as_bytes())?;
+    println!("Found the account's number. Next: rove playstation pair <code>");
+    Ok(())
+}
+
+fn pair(code: &str, address: Option<&str>) -> Result<()> {
+    let code = code.parse()?;
+    let account = fs::read_to_string(config_path("playstation-account")?)
+        .map_err(|_| "sign in first: rove playstation login")?
+        .parse()?;
+    let values = playstation_values()?;
     let address = match address {
         Some(address) => address.parse()?,
         None => match rove_playstation::discovery::find(Duration::from_secs(3))?.as_slice() {

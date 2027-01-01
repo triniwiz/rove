@@ -7,6 +7,7 @@ use crate::{hex, Error, Result};
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Values {
+    pub(crate) sign_in: Option<crate::account::App>,
     pub(crate) client_type: String,
     #[serde(with = "hex")]
     pub(crate) vector_key: [u8; 16],

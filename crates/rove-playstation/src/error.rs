@@ -8,6 +8,10 @@ pub enum Error {
     Values(String),
     #[error("an account ID is a number, or 12 characters ending in =")]
     AccountId,
+    #[error("that isn't the whole address of the page after signing in")]
+    SignInAddress,
+    #[error("signing in to PlayStation failed: {0}")]
+    SignIn(String),
     #[error("the code has 8 digits")]
     Code,
     #[error("the PlayStation isn't showing a code: open Settings > System > Remote Play > Link Device")]
