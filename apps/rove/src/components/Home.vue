@@ -10,19 +10,21 @@ import {
   error,
   loadConsoles,
   loading,
+  playStationOnline,
   signedIn,
   signIn,
   signInCode,
 } from '../lib/account';
 import { lastConsole, modelOf, powerOf, POWER_TEXT } from '../lib/consoles';
 import { friendsOnline, watchFriends } from '../lib/friends';
-import { findPlayStations, isPlayStation, playStations, searchError, searching } from '../lib/playstation';
+import { canGoOnline, findPlayStations, isPlayStation, playStations, searchError, searching } from '../lib/playstation';
 import { applyFullScreen } from '../lib/fullScreen';
 import { gameCount } from '../lib/games';
 import { watchNavigation } from '../lib/gamepads';
 import { nameOfAction } from '../lib/keyboard';
 import { developmentAutoplay, developmentSignIn } from '../lib/services';
 import ConsoleArt from './ConsoleArt.vue';
+import ConnectPlayStation from './ConnectPlayStation.vue';
 import Friends from './Friends.vue';
 import Games from './Games.vue';
 import PairPlayStation from './PairPlayStation.vue';
@@ -40,7 +42,7 @@ const hint = computed(() => {
     return '';
   }
   const name = (id: string) => (keyboard.value ? nameOfAction(id) : id.toUpperCase());
-  return `${name('a')} to play${signedIn.value ? ` · ${name('x')} for games · ${name('y')} for friends` : ''}`;
+  return `${name('a')} to play${hasGames(list.value[focused.value]) ? ` · ${name('x')} for games` : ''}${hasFriends.value ? ` · ${name('y')} for friends` : ''}`;
 });
 let stopNavigation: (() => void) | null = null;
 let stopFriends: (() => void) | null = null;
@@ -65,6 +67,8 @@ const list = computed(() =>
     })
     .sort((a, b) => Number(b.last) - Number(a.last)),
 );
+const hasGames = (item?: { playStation: boolean; unpaired: boolean }) => !!item && (!item.playStation || (canGoOnline && !item.unpaired));
+const hasFriends = computed(() => signedIn.value || (canGoOnline && !!playStations.value.length));
 const busy = computed(() => loading.value || searching.value);
 const ready = computed(() => signedIn.value || !!playStations.value.length);
 watch([consoles, playStations, lastConsole], () => (focused.value = 0));
@@ -107,9 +111,9 @@ function show() {
     },
     onMore: () => {
       const item = list.value[focused.value];
-      item && !item.playStation && openGames(item.console);
+      hasGames(item) && openGames(item.console);
     },
-    onOther: () => signedIn.value && openFriends(),
+    onOther: () => hasFriends.value && openFriends(),
     onBack: () => signInCode.value && cancelSignIn(),
   });
 }
@@ -145,14 +149,18 @@ function openSettings() {
 }
 
 const places = computed(() => [
-  ...(signedIn.value ? [{ id: 'friends', open: openFriends }] : []),
+  ...(hasFriends.value ? [{ id: 'friends', open: openFriends }] : []),
   ...(ready.value ? [{ id: 'settings', open: openSettings }] : []),
 ]);
 const headerClass = (id: string) => (controller.value && places.value[header.value]?.id === id ? 'border-emerald-500' : 'border-transparent');
 
 function openGames(console: Console) {
   hide();
-  $navigateTo(Games, { props: { console } });
+  if (isPlayStation(console) && !playStationOnline.value) {
+    $navigateTo(ConnectPlayStation);
+  } else {
+    $navigateTo(Games, { props: { console } });
+  }
 }
 
 function play(console: Console) {
@@ -172,7 +180,7 @@ function play(console: Console) {
         <main class="mx-auto flex w-full max-w-5xl flex-col gap-6 px-5 py-8">
           <header class="flex flex-row flex-wrap items-center gap-2">
             <h1 class="grow text-4xl phone:text-3xl font-bold text-slate-900 dark:text-white">Rove</h1>
-            <button v-if="signedIn" class="btn btn-quiet border-2 phone:px-4" :class="headerClass('friends')" @tap="openFriends">{{ friendsOnline ? `Friends (${friendsOnline})` : 'Friends' }}</button>
+            <button v-if="hasFriends" class="btn btn-quiet border-2 phone:px-4" :class="headerClass('friends')" @tap="openFriends">{{ friendsOnline ? `Friends (${friendsOnline})` : 'Friends' }}</button>
             <button v-if="ready" class="btn btn-quiet border-2 phone:px-4" :class="headerClass('settings')" @tap="openSettings">Settings</button>
           </header>
 
@@ -238,7 +246,7 @@ function play(console: Console) {
                   <button class="btn flex-1 px-3" :class="item.power === 'off' ? 'btn-quiet' : 'btn-main'" @tap="play(item.console)">
                     {{ item.unpaired ? 'Pair' : item.power === 'standby' ? 'Wake and play' : 'Play' }}
                   </button>
-                  <button v-if="!item.playStation" class="btn btn-quiet px-3" @tap="openGames(item.console)">{{ item.games ? `Games (${item.games})` : 'Games' }}</button>
+                  <button v-if="hasGames(item)" class="btn btn-quiet px-3" @tap="openGames(item.console)">{{ item.games ? `Games (${item.games})` : 'Games' }}</button>
                 </div>
               </article>
             </div>

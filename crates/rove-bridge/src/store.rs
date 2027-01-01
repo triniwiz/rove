@@ -17,6 +17,8 @@ pub struct Item {
 pub const XBOX: Item = Item { service: "rove.xbox", account: "microsoft-account", file: "xbox-account.json" };
 pub const PLAYSTATION: Item =
     Item { service: "rove.playstation", account: "consoles", file: "playstation-account.json" };
+pub const PLAYSTATION_ONLINE: Item =
+    Item { service: "rove.playstation", account: "online", file: "playstation-online.json" };
 
 #[cfg(all(target_vendor = "apple", not(target_abi = "macabi")))]
 use keychain as imp;

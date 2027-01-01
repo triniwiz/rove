@@ -12,6 +12,12 @@ pub enum Error {
     SignInAddress,
     #[error("signing in to PlayStation failed: {0}")]
     SignIn(String),
+    #[error("sign in to PlayStation again")]
+    SignedOut,
+    #[error("PlayStation's service didn't answer as expected: {0}")]
+    Online(String),
+    #[error("Rove has asked PlayStation enough for now: try again in {minutes} {}", if *minutes == 1 { "minute" } else { "minutes" })]
+    TooOften { minutes: u64 },
     #[error("the code has 8 digits")]
     Code,
     #[error("the PlayStation isn't showing a code: open Settings > System > Remote Play > Link Device")]

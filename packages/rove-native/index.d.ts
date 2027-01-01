@@ -56,6 +56,7 @@ export interface Pad {
 export class RoveError extends Error {
   readonly signedOut: boolean;
   readonly pinWanted: boolean;
+  readonly onlineEnded: boolean;
 }
 
 /** Quick calls, answered at once. */
@@ -63,11 +64,12 @@ export interface Calls {
   /** `services` points at `fake-xbox` instead of Microsoft's servers, for development. */
   init(p: { dataDir: string; services?: string }): {
     signedIn: boolean;
-    playStation: { ready: boolean; signedIn: boolean };
+    playStation: { ready: boolean; signedIn: boolean; onlineReady: boolean; online: boolean };
   };
   cancelSignIn(): null;
   signOut(): null;
   signOutPlayStation(): null;
+  signOutPlayStationOnline(): null;
   channels(): { label: string; protocol: string }[];
   opened(p: { session: string; channel: string }): Talk;
   received(p: { session: string; channel: string; text?: string; bytes?: number[] }): Talk;
@@ -86,6 +88,9 @@ export interface Requests {
   finishPlayStationSignIn(p: { address: string }): { signedIn: true };
   pairPlayStation(p: { console: string; code: string }): null;
   forgetPlayStation(p: { console: string }): null;
+  startPlayStationOnline(): { page: string; redirect: string };
+  finishPlayStationOnline(p: { address: string }): { signedIn: true };
+  playStationFriends(): Friend[];
   /** Games first, the last played ones before the others. */
   games(p: { console: string }): Game[];
   /** Those who are online first, and favorites before the others. */

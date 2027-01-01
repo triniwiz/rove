@@ -1,5 +1,6 @@
 <script lang="ts" setup>
 import { computed, onUnmounted, ref } from 'nativescript-vue';
+import { playStationOnline, signedIn } from '../lib/account';
 import { useConfirm } from '../lib/focus';
 import { canFillScreen } from '../lib/fullScreen';
 import { watchNavigation } from '../lib/gamepads';
@@ -34,6 +35,7 @@ const focused = ref({ row: 0, column: 0 });
 const actions: Item[] = props.playStation ? [
   { id: 'home', name: 'PS button', run: () => emit('home') },
   { id: 'touchpad', name: 'Touchpad', run: () => emit('touchpad') },
+  ...(signedIn.value || playStationOnline.value ? [{ id: 'friends', name: 'Friends', run: () => emit('friends') }] : []),
 ] : [
   { id: 'home', name: 'Xbox button', run: () => emit('home') },
   { id: 'games', name: 'Games', run: () => emit('games') },

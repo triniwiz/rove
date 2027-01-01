@@ -1,10 +1,14 @@
 <script lang="ts" setup>
 import { computed, onUnmounted, ref } from 'nativescript-vue';
+import { playStationOnline, signedIn } from '../lib/account';
 import { useFriends } from '../lib/friends';
 import { watchNavigation } from '../lib/gamepads';
+import { canGoOnline } from '../lib/playstation';
 
-const emit = defineEmits<{ back: [] }>();
-const { friends, error, loading, load } = useFriends();
+const emit = defineEmits<{ back: []; connect: [] }>();
+const props = defineProps<{ canConnect?: boolean }>();
+const connectable = computed(() => props.canConnect && canGoOnline && !playStationOnline.value);
+const { friends, errors, loading, load } = useFriends();
 const scroll = ref<any>(null);
 const SYSTEM_COLORS = {
   Xbox: 'bg-emerald-600/15 text-emerald-700 dark:text-emerald-400',
@@ -18,7 +22,10 @@ const sections = computed(() =>
   ].filter((s) => s.items.length),
 );
 
+const controller = ref(false);
 const stopNavigation = watchNavigation({
+  onConnected: (connected) => (controller.value = connected),
+  onAccept: () => connectable.value && emit('connect'),
   onMove: (_, dy) => scroll.value?.nativeView.scrollBy({ top: dy * 160, behavior: 'smooth' }),
   onBack: () => emit('back'),
 });
@@ -34,8 +41,12 @@ onUnmounted(stopNavigation);
         <button class="btn btn-quiet" @tap="emit('back')">Back</button>
       </header>
 
-      <p v-if="error" class="card text-base text-red-600 dark:text-red-400">{{ error }}</p>
-      <div v-else-if="!friends" class="grid grid-cols-[repeat(auto-fill,minmax(280,1fr))] gap-4">
+      <section v-if="connectable" class="card flex flex-row flex-wrap items-center gap-4">
+        <p class="grow shrink basis-64 text-base text-slate-600 dark:text-slate-400">Your PlayStation friends can be in this list too.</p>
+        <button class="btn btn-main" @tap="emit('connect')">{{ controller ? 'Add PlayStation friends (A)' : 'Add PlayStation friends' }}</button>
+      </section>
+      <p v-for="error in errors" :key="error" class="card text-base text-red-600 dark:text-red-400">{{ error }}</p>
+      <div v-if="!friends" class="grid grid-cols-[repeat(auto-fill,minmax(280,1fr))] gap-4">
         <div v-for="i in 6" :key="i" class="card flex animate-breathe flex-row items-center gap-4 p-4">
           <div class="bone size-16" />
           <div class="flex flex-1 flex-col gap-3">
@@ -44,7 +55,7 @@ onUnmounted(stopNavigation);
           </div>
         </div>
       </div>
-      <p v-else-if="!friends.length" class="card text-base text-slate-600 dark:text-slate-400">This account has no friends on Xbox yet.</p>
+      <p v-else-if="!friends.length && !errors.length && (signedIn || playStationOnline)" class="card text-base text-slate-600 dark:text-slate-400">There are no friends to show yet.</p>
 
       <section v-for="section in sections" :key="section.name" class="flex flex-col gap-4">
         <h2 class="text-2xl font-bold text-slate-900 dark:text-white">{{ section.name }} · {{ section.items.length }}</h2>

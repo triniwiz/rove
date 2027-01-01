@@ -8,6 +8,7 @@ use crate::{hex, Error, Result};
 #[serde(rename_all = "camelCase")]
 pub struct Values {
     pub(crate) sign_in: Option<crate::account::App>,
+    pub(crate) phone_app: Option<crate::account::App>,
     pub(crate) client_type: String,
     #[serde(with = "hex")]
     pub(crate) vector_key: [u8; 16],
@@ -22,6 +23,10 @@ pub struct Values {
 }
 
 impl Values {
+    pub fn has_phone_app(&self) -> bool {
+        self.phone_app.is_some()
+    }
+
     pub fn read(path: &Path) -> Result<Self> {
         let text = std::fs::read(path).map_err(|e| Error::Values(format!("{}: {e}", path.display())))?;
         serde_json::from_slice(&text).map_err(|e| Error::Values(format!("{}: {e}", path.display())))
@@ -33,6 +38,7 @@ pub(crate) fn made_up() -> Values {
     let table = |step: usize, wrap: usize| std::array::from_fn(|i| (i * step % wrap) as u8);
     Values {
         sign_in: None,
+        phone_app: None,
         client_type: "test-client".into(),
         vector_key: [7; 16],
         register_key: table(31, 251),

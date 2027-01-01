@@ -105,6 +105,10 @@ function tell(text: string) {
 async function launch(game: Game) {
   waitingGame = undefined;
   closeMenu();
+  if (playStation) {
+    tell(`Choose ${game.name} on the PS5. It only starts from there.`);
+    return;
+  }
   tell(`Starting ${game.name}…`);
   try {
     await request('launch', { console: props.console.serverId, game: game.id });

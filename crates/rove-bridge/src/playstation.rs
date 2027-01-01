@@ -8,6 +8,7 @@ use std::time::Duration;
 use rove_core::{EndReason, GamepadState, Session, SessionState, StreamEvent};
 use rove_playstation::account::SignIn;
 use rove_playstation::discovery::{find, Model, Power};
+use rove_playstation::online::{Online, OnlineSignIn, Places, Tokens};
 use rove_playstation::pairing::{pair, Pairing};
 use rove_playstation::relay::Relay;
 use rove_playstation::stream::{Config, PlayStationSession};
@@ -25,8 +26,9 @@ const EVENTS: &str = "events";
 
 impl From<rove_playstation::Error> for Failure {
     fn from(e: rove_playstation::Error) -> Self {
-        let pin = matches!(e, rove_playstation::Error::PinWanted { .. });
-        Self { pin_wanted: pin, ..Self::new(e.to_string()) }
+        let pin_wanted = matches!(e, rove_playstation::Error::PinWanted { .. });
+        let online_ended = matches!(e, rove_playstation::Error::SignedOut);
+        Self { pin_wanted, online_ended, ..Self::new(e.to_string()) }
     }
 }
 
@@ -46,6 +48,8 @@ struct Found {
 struct State {
     dir: String,
     sign_in: Option<Arc<SignIn>>,
+    online_sign_in: Option<Arc<OnlineSignIn>>,
+    online: Option<Arc<Online>>,
     found: HashMap<String, Found>,
     plays: HashMap<String, Arc<Play>>,
 }
@@ -95,8 +99,14 @@ fn change(change: impl FnOnce(&mut Saved)) -> Result<()> {
 
 pub fn init(dir: &str) -> Value {
     lock(&STATE).dir = dir.into();
-    let ready = values().is_ok();
-    json!({ "ready": ready, "signedIn": ready && saved().account.is_some() })
+    let values = values().ok();
+    let phone_app = values.as_ref().is_some_and(Values::has_phone_app);
+    json!({
+        "ready": values.is_some(),
+        "signedIn": values.is_some() && saved().account.is_some(),
+        "onlineReady": phone_app,
+        "online": phone_app && store::read::<Tokens>(dir, store::PLAYSTATION_ONLINE).is_some(),
+    })
 }
 
 pub fn consoles() -> Result<Value> {
@@ -150,6 +160,79 @@ pub fn sign_out() {
     let mut state = lock(&STATE);
     state.sign_in = None;
     store::clear(&state.dir, store::PLAYSTATION);
+}
+
+pub fn start_online_sign_in() -> Result<Value> {
+    let sign_in = OnlineSignIn::new(&values()?, Places::default())?;
+    let (page, redirect) = (sign_in.page(), sign_in.redirect().to_owned());
+    lock(&STATE).online_sign_in = Some(Arc::new(sign_in));
+    Ok(json!({ "page": page, "redirect": redirect }))
+}
+
+pub fn finish_online_sign_in(address: &str) -> Result<Value> {
+    let sign_in =
+        lock(&STATE).online_sign_in.clone().ok_or_else(|| Failure::new("sign-in hasn't started"))?;
+    let tokens = sign_in.finish(address)?;
+    let mut state = lock(&STATE);
+    close_online(&mut state);
+    store::write(&state.dir, store::PLAYSTATION_ONLINE, &tokens)?;
+    Ok(json!({ "signedIn": true }))
+}
+
+pub fn sign_out_online() {
+    let mut state = lock(&STATE);
+    close_online(&mut state);
+    store::clear(&state.dir, store::PLAYSTATION_ONLINE);
+}
+
+fn close_online(state: &mut State) {
+    state.online_sign_in = None;
+    if let Some(online) = state.online.take() {
+        online.close();
+    }
+}
+
+fn with_online<T>(ask: impl FnOnce(&Online) -> rove_playstation::Result<T>) -> Result<T> {
+    let online = online()?;
+    ask(&online).map_err(|e| {
+        let failure = Failure::from(e);
+        if failure.online_ended {
+            sign_out_online();
+        }
+        failure
+    })
+}
+
+fn online() -> Result<Arc<Online>> {
+    let values = values()?;
+    let mut state = lock(&STATE);
+    if let Some(online) = &state.online {
+        return Ok(online.clone());
+    }
+    let tokens = store::read(&state.dir, store::PLAYSTATION_ONLINE);
+    let tokens = tokens.ok_or_else(|| Failure::from(rove_playstation::Error::SignedOut))?;
+    let dir = state.dir.clone();
+    let keep = Box::new(move |tokens: &Tokens| {
+        if let Err(e) = store::write(&dir, store::PLAYSTATION_ONLINE, tokens) {
+            log::warn!("{}", e.message);
+        }
+    });
+    let log = Path::new(&state.dir).join("playstation-requests.json");
+    let online = Arc::new(Online::new(&values, Places::default(), tokens, log, keep)?);
+    state.online = Some(online.clone());
+    Ok(online)
+}
+
+pub fn friends() -> Result<Value> {
+    Ok(json!(with_online(Online::friends)?))
+}
+
+pub fn games(console: &str) -> Result<Value> {
+    let id = id_of(console);
+    let found = lock(&STATE).found.get(id).map(|found| found.name.clone());
+    let paired = || saved().consoles.into_iter().find(|pairing| pairing.id == id).map(|pairing| pairing.name);
+    let name = found.or_else(paired).unwrap_or_default();
+    Ok(json!(with_online(|online| online.games(&name))?))
 }
 
 fn address(id: &str) -> Result<IpAddr> {

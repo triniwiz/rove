@@ -4,6 +4,7 @@ mod crypto;
 pub mod discovery;
 mod error;
 mod hex;
+pub mod online;
 pub mod pairing;
 pub mod relay;
 pub mod session;

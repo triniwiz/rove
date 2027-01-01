@@ -4,6 +4,7 @@ export class RoveError extends Error {
     this.name = 'RoveError';
     this.signedOut = error.signedOut;
     this.pinWanted = error.pinWanted;
+    this.onlineEnded = error.onlineEnded;
   }
 }
 

@@ -97,13 +97,13 @@ fn read(response: std::result::Result<Response<ureq::Body>, ureq::Error>) -> Res
     Ok(answer)
 }
 
-fn code_in(address: &str) -> Option<String> {
+pub(crate) fn code_in(address: &str) -> Option<String> {
     let query = address.trim().split_once('?')?.1.split('#').next()?;
     let value = query.split('&').find_map(|field| field.strip_prefix("code="))?;
     unescape(value).filter(|code| !code.is_empty())
 }
 
-fn escape(text: &str) -> String {
+pub(crate) fn escape(text: &str) -> String {
     text.bytes()
         .map(|b| match b {
             b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'.' | b'_' | b'~' => char::from(b).to_string(),

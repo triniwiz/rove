@@ -17,11 +17,12 @@ pub(crate) struct Failure {
     message: String,
     signed_out: bool,
     pin_wanted: bool,
+    online_ended: bool,
 }
 
 impl Failure {
     fn new(message: impl Into<String>) -> Self {
-        Self { message: message.into(), signed_out: false, pin_wanted: false }
+        Self { message: message.into(), signed_out: false, pin_wanted: false, online_ended: false }
     }
 }
 
@@ -52,7 +53,12 @@ fn respond(work: impl FnOnce() -> Result<Value, Failure>) -> String {
     match result {
         Ok(value) => json!({ "ok": value }),
         Err(e) => json!({
-            "error": { "message": e.message, "signedOut": e.signed_out, "pinWanted": e.pin_wanted }
+            "error": {
+                "message": e.message,
+                "signedOut": e.signed_out,
+                "pinWanted": e.pin_wanted,
+                "onlineEnded": e.online_ended,
+            }
         }),
     }
     .to_string()

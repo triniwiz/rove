@@ -73,6 +73,11 @@ pub enum Request {
     ForgetPlayStation {
         console: String,
     },
+    StartPlayStationOnline,
+    FinishPlayStationOnline {
+        address: String,
+    },
+    PlayStationFriends,
 }
 
 /// Quick calls on the app's main thread. Those about channels give `{send, event}`.
@@ -88,6 +93,7 @@ pub enum Call {
     CancelSignIn,
     SignOut,
     SignOutPlayStation,
+    SignOutPlayStationOnline,
     Channels,
     Opened {
         session: String,
@@ -196,6 +202,7 @@ pub fn request(request: Request) -> Result<Value> {
         }
         Request::FinishSignIn => finish_sign_in(),
         Request::Consoles => Ok(json!(with_client(|client| client.consoles())?)),
+        Request::Games { console } if playstation::owns(&console) => playstation::games(&console),
         Request::Games { console } => Ok(json!(with_remote(|remote| remote.games(&console))?)),
         Request::Friends => Ok(json!(with_remote(|remote| remote.friends())?)),
         Request::Launch { console, game } => {
@@ -226,6 +233,9 @@ pub fn request(request: Request) -> Result<Value> {
         Request::FinishPlayStationSignIn { address } => playstation::finish_sign_in(&address),
         Request::PairPlayStation { console, code } => playstation::link(&console, &code),
         Request::ForgetPlayStation { console } => playstation::forget(&console),
+        Request::StartPlayStationOnline => playstation::start_online_sign_in(),
+        Request::FinishPlayStationOnline { address } => playstation::finish_online_sign_in(&address),
+        Request::PlayStationFriends => playstation::friends(),
         Request::Exchange { session, sdp, candidates } if playstation::plays(&session) => {
             playstation::exchange(&session, &sdp, &candidates)
         }
@@ -258,6 +268,10 @@ pub fn call(call: Call) -> Result<Value> {
             state.client = None;
             state.remote = None;
             state.clear_tokens();
+            Ok(Value::Null)
+        }
+        Call::SignOutPlayStationOnline => {
+            playstation::sign_out_online();
             Ok(Value::Null)
         }
         Call::SignOutPlayStation => {

@@ -1,8 +1,9 @@
 import { ref } from 'nativescript-vue';
 import { call, request, type Console } from '@rove/native';
-import { describe, started } from './account';
+import { describe, playStationOnline, started } from './account';
 
-const { ready } = started.playStation;
+const { ready, onlineReady } = started.playStation;
+export const canGoOnline = onlineReady && (__APPLE__ || __ANDROID__);
 export const playStationSignedIn = ref(started.playStation.signedIn);
 export const playStations = ref<Console[]>([]);
 export const searching = ref(false);
@@ -28,6 +29,16 @@ export async function findPlayStations() {
 export async function finishPlayStationSignIn(address: string) {
   await request('finishPlayStationSignIn', { address });
   playStationSignedIn.value = true;
+}
+
+export async function finishPlayStationOnline(address: string) {
+  await request('finishPlayStationOnline', { address });
+  playStationOnline.value = true;
+}
+
+export function signOutPlayStationOnline() {
+  call('signOutPlayStationOnline');
+  playStationOnline.value = false;
 }
 
 export async function pairPlayStation(console: Console, code: string) {

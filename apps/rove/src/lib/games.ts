@@ -1,17 +1,22 @@
 import { computed, ref, watch } from 'nativescript-vue';
 import { request, type Game } from '@rove/native';
-import { consoles, describe, signedIn } from './account';
+import { consoles, describe, playStationOnline, signedIn } from './account';
+
+const PLAYSTATION = 'playstation-';
+const available = (console: string) => (console.startsWith(PLAYSTATION) ? playStationOnline.value : signedIn.value);
 
 const lists = ref<Record<string, Game[]>>({});
 
 async function fetchGames(console: string) {
   const games = await request('games', { console });
-  if (signedIn.value) {
+  if (available(console)) {
     lists.value = { ...lists.value, [console]: games };
   }
 }
 
-watch(signedIn, () => (lists.value = {}));
+watch([signedIn, playStationOnline], () => {
+  lists.value = Object.fromEntries(Object.entries(lists.value).filter(([console]) => available(console)));
+});
 watch(consoles, async (list) => {
   for (const { serverId } of list ?? []) {
     // The list itself shows what went wrong, when it's opened.

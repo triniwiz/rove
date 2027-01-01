@@ -7,7 +7,7 @@ import { watchNavigation } from '../lib/gamepads';
 import { setTyping } from '../lib/keyboard';
 import { finishPlayStationSignIn, pairPlayStation, playStationSignedIn } from '../lib/playstation';
 import ConsoleArt from './ConsoleArt.vue';
-import Spinner from './Spinner.vue';
+import SonyPage from './SonyPage.vue';
 
 const props = defineProps<{ console: Console }>();
 const hasBrowser = __APPLE__ || __ANDROID__;
@@ -16,7 +16,6 @@ const text = ref('');
 const working = ref(false);
 const problem = ref('');
 const browsing = computed(() => hasBrowser && !!signIn.value);
-let caught = false;
 
 async function attempt(work: () => Promise<unknown>) {
   if (working.value) {
@@ -35,7 +34,6 @@ async function attempt(work: () => Promise<unknown>) {
 
 const startSignIn = () =>
   attempt(async () => {
-    caught = false;
     const started = await request('startPlayStationSignIn');
     if (!hasBrowser) {
       Utils.openUrl(started.page);
@@ -52,13 +50,6 @@ const finishSignIn = (address: string) =>
       text.value = '';
     }
   });
-
-function watchPage({ url }: { url?: string }) {
-  if (!caught && signIn.value && url?.startsWith(signIn.value.redirect)) {
-    caught = true;
-    finishSignIn(url);
-  }
-}
 
 const pair = () =>
   attempt(async () => {
@@ -144,16 +135,7 @@ onUnmounted(() => {
         </main>
       </Scroll>
 
-      <div v-if="browsing" class="absolute inset-0 flex flex-col bg-white dark:bg-slate-950">
-        <div class="flex flex-row items-center justify-between px-5 py-3">
-          <div class="flex flex-row items-center gap-3">
-            <Spinner v-if="working" />
-            <span class="text-base font-semibold text-slate-900 dark:text-white">Sign in to PlayStation</span>
-          </div>
-          <button class="btn btn-quiet" @tap="signIn = null">Cancel</button>
-        </div>
-        <WebView class="w-full flex-1" :src="signIn!.page" @loadStarted="watchPage" @loadFinished="watchPage" />
-      </div>
+      <SonyPage v-if="browsing" :page="signIn!.page" :redirect="signIn!.redirect" :working="working" @landed="finishSignIn" @cancel="signIn = null" />
     </div>
   </Page>
 </template>

@@ -5,6 +5,7 @@ import { developmentServices } from './services';
 
 export const started = call('init', { dataDir: dataDirectory(), services: developmentServices() });
 export const signedIn = ref(started.signedIn);
+export const playStationOnline = ref(started.playStation.online);
 export const signInCode = ref<{ userCode: string; verificationUri: string } | null>(null);
 /** For a moment after copying the code. */
 export const copied = ref(false);
@@ -16,6 +17,9 @@ export const error = ref('');
 export function describe(e: unknown): string {
   if (e instanceof RoveError && e.signedOut) {
     signedIn.value = false;
+  }
+  if (e instanceof RoveError && e.onlineEnded) {
+    playStationOnline.value = false;
   }
   const text = e instanceof Error ? e.message : String(e);
   return text.charAt(0).toUpperCase() + text.slice(1);

@@ -1,7 +1,7 @@
 <script lang="ts" setup>
 import { computed, onUnmounted, ref, $navigateBack } from 'nativescript-vue';
-import { signedIn, signOut } from '../lib/account';
-import { playStationSignedIn, signOutPlayStation } from '../lib/playstation';
+import { playStationOnline, signedIn, signOut } from '../lib/account';
+import { playStationSignedIn, signOutPlayStation, signOutPlayStationOnline } from '../lib/playstation';
 import { watchButtons, watchNavigation } from '../lib/gamepads';
 import { hasTouchScreen, isMac } from '../lib/device';
 import { useConfirm, useTiles } from '../lib/focus';
@@ -84,9 +84,14 @@ const { asking: leavingPlayStation, press: pressPlayStation } = useConfirm(() =>
   signOutPlayStation();
   leave();
 });
+const { asking: leavingOnline, press: pressOnline } = useConfirm(() => {
+  signOutPlayStationOnline();
+  leave();
+});
 const accounts = computed(() => [
   ...(signedIn.value ? [{ id: 'xbox', name: 'Xbox', asking: leavingXbox.value, run: pressXbox }] : []),
   ...(playStationSignedIn.value ? [{ id: 'playStation', name: 'PlayStation', asking: leavingPlayStation.value, run: pressPlayStation }] : []),
+  ...(playStationOnline.value ? [{ id: 'playStationOnline', name: 'PlayStation friends and games', asking: leavingOnline.value, run: pressOnline }] : []),
 ]);
 
 const limit = (value: number, max: number) => Number(Math.max(0, Math.min(max, value)).toFixed(2));
@@ -128,7 +133,7 @@ function move(dx: number, dy: number) {
   const next = current ? tiles.next(controls.value.map((c) => c.id), current.id, dx, dy) : 'quality';
   if (next) {
     focused.value = next;
-    leavingXbox.value = leavingPlayStation.value = false;
+    leavingXbox.value = leavingPlayStation.value = leavingOnline.value = false;
     tiles.reveal(next);
   }
 }
