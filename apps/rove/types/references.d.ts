@@ -47,6 +47,13 @@ declare function g_dbus_connection_call_sync(
 ): any;
 declare function g_variant_parse(type: null, text: string, limit: null, end: null, error: null): any;
 declare function g_variant_unref(value: any): void;
+declare function g_object_unref(object: any): void;
+declare function g_get_user_runtime_dir(): string;
+declare function g_mkdir_with_parents(folder: string, mode: number): number;
+declare function g_app_info_create_from_commandline(command: string, name: string, flags: number, error: null): any;
+declare function g_app_info_set_as_default_for_type(app: any, type: string, error: null): number;
+declare function g_app_info_reset_type_associations(type: string): void;
+declare function g_app_info_delete(app: any): number;
 declare function g_signal_connect_data(object: any, signal: string, callback: any, data: null, destroyData: null, flags: number): number;
 declare function gtk_event_controller_key_new(): any;
 declare function gtk_event_controller_set_propagation_phase(controller: any, phase: number): void;

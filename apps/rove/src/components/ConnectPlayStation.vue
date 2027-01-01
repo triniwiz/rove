@@ -1,9 +1,11 @@
 <script lang="ts" setup>
-import { onUnmounted, ref, $navigateBack } from 'nativescript-vue';
+import { onUnmounted, ref, watch, $navigateBack } from 'nativescript-vue';
+import { Utils } from '@nativescript/core';
 import { request } from '@rove/native';
 import { describe } from '../lib/account';
 import { watchNavigation } from '../lib/gamepads';
 import { finishPlayStationOnline } from '../lib/playstation';
+import { catchesRedirects, catchRedirect } from '../lib/redirect';
 import SonyPage from './SonyPage.vue';
 
 const signIn = ref<{ page: string; redirect: string } | null>(null);
@@ -34,6 +36,13 @@ const finish = (address: string) =>
     $navigateBack();
   });
 
+watch(signIn, (started, _, onCleanup) => {
+  if (started && catchesRedirects) {
+    onCleanup(catchRedirect(started.redirect, finish));
+    Utils.openUrl(started.page);
+  }
+});
+
 onUnmounted(
   watchNavigation({
     onAccept: () => !signIn.value && start(),
@@ -58,12 +67,18 @@ onUnmounted(
             <p class="text-base text-slate-600 dark:text-slate-400">
               Rove isn’t made by Sony, and signs in the way the PlayStation App does. Sony doesn’t officially allow that, so Rove asks its service for as little as it can.
             </p>
-            <button class="btn btn-main" :isEnabled="!working" @tap="start">{{ working ? 'One moment…' : 'Sign in' }}</button>
+            <template v-if="signIn && catchesRedirects">
+              <p class="text-base text-slate-600 dark:text-slate-400">
+                Sign in on the page in your browser. When the browser asks whether to open Rove, allow it.
+              </p>
+              <button class="btn btn-quiet" @tap="signIn = null">Cancel</button>
+            </template>
+            <button v-else class="btn btn-main" :isEnabled="!working" @tap="start">{{ working ? 'One moment…' : 'Sign in' }}</button>
             <p v-if="problem" class="text-base text-red-600 dark:text-red-400">{{ problem }}</p>
           </section>
         </main>
       </Scroll>
-      <SonyPage v-if="signIn" :page="signIn.page" :redirect="signIn.redirect" :working="working" @landed="finish" @cancel="signIn = null" />
+      <SonyPage v-if="signIn && !catchesRedirects" :page="signIn.page" :redirect="signIn.redirect" :working="working" @landed="finish" @cancel="signIn = null" />
     </div>
   </Page>
 </template>

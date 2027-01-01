@@ -3,7 +3,7 @@ import { call, request, type Console } from '@rove/native';
 import { describe, playStationOnline, started } from './account';
 
 const { ready, onlineReady } = started.playStation;
-export const canGoOnline = onlineReady && (__APPLE__ || __ANDROID__);
+export const canGoOnline = onlineReady && (__APPLE__ || __ANDROID__ || __LINUX__);
 export const playStationSignedIn = ref(started.playStation.signedIn);
 export const playStations = ref<Console[]>([]);
 export const searching = ref(false);
