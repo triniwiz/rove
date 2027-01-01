@@ -1807,6 +1807,7 @@ dependencies = [
  "jni",
  "log",
  "rove-core",
+ "rove-playstation",
  "rove-xbox",
  "security-framework",
  "serde",
@@ -1858,6 +1859,7 @@ dependencies = [
  "serde_json",
  "sha2",
  "socket2",
+ "str0m",
  "thiserror 2.0.27",
  "ureq",
 ]

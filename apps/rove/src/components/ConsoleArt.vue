@@ -23,6 +23,14 @@ defineProps<{ shape: Shape; on: boolean; plain?: boolean }>();
       <div class="absolute bottom-3 right-3 h-1 w-2 rounded-full bg-neutral-400" />
     </div>
 
+    <div v-else-if="shape === 'ps5'" class="relative h-36 w-20">
+      <div class="absolute bottom-0 left-3 right-3 top-2 rounded-md bg-neutral-900" />
+      <div class="absolute bottom-0 left-0 top-0 w-7 rounded-bl-md rounded-tl-3xl border border-neutral-300 bg-neutral-50" />
+      <div class="absolute bottom-0 right-0 top-0 w-7 rounded-br-md rounded-tr-3xl border border-neutral-300 bg-neutral-50" />
+      <div class="absolute bottom-4 left-7 top-4 w-1 rounded-full" :class="on ? 'bg-sky-400' : 'bg-neutral-700'" />
+      <div class="absolute bottom-4 right-7 top-4 w-1 rounded-full" :class="on ? 'bg-sky-400' : 'bg-neutral-700'" />
+    </div>
+
     <div v-else-if="shape === 'one-x'" class="relative h-13 w-46 rounded-sm border border-neutral-600 bg-neutral-900">
       <div class="absolute left-0 right-0 bottom-3 h-1 bg-neutral-700" />
       <div class="absolute right-3 top-3 size-3 rounded-full" :class="on ? 'bg-white' : 'bg-neutral-600'" />

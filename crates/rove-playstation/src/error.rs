@@ -26,6 +26,8 @@ pub enum Error {
     PinWanted { wrong: bool },
     #[error("the PlayStation can't stream this way: {0}")]
     NotAccepted(String),
+    #[error("the player: {0}")]
+    Player(String),
     #[error("stopped")]
     Stopped,
     #[error("the PlayStation stopped answering")]

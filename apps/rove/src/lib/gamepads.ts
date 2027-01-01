@@ -10,9 +10,10 @@ import { readTouchPad } from './touch';
 const INTERVAL_MS = 4;
 const VIEW = 8;
 const MENU = 9;
-const HOME = 16;
+export const HOME = 16;
+export const TOUCHPAD = 17;
 const MENU_HOLD_MS = 1000;
-const HOME_PRESS_MS = 150;
+const PRESS_MS = 150;
 const REPEAT_STATE_MS = 1000;
 const STAND_IN_AFTER_MS = 15_000;
 
@@ -33,8 +34,7 @@ export interface Keys {
 }
 
 export interface GamepadWatch {
-  /** Presses and lets go of the Xbox button, which not every controller has or passes on. */
-  pressHome(): void;
+  press(button: number): void;
   stop(): void;
 }
 
@@ -74,7 +74,7 @@ function read(pad: Gamepad): Pad {
 
 /** Gives each button the value of the one that the settings use for it. */
 function mapped(pad: Pad): Pad {
-  return { ...pad, buttons: settings.buttons.map((source) => pad.buttons[source] ?? 0) };
+  return { ...pad, buttons: [...settings.buttons.map((source) => pad.buttons[source] ?? 0), pad.buttons[TOUCHPAD] ?? 0] };
 }
 
 /** The keyboard, mouse and touch controls together. */
@@ -89,7 +89,9 @@ function readOthers(): Keys | null {
 function withKeys(pad: Pad, keys: Keys): Pad {
   return {
     index: pad.index,
-    buttons: keys.buttons.map((value, i) => Math.max(value, pad.buttons[i] ?? 0)),
+    buttons: Array.from({ length: Math.max(pad.buttons.length, keys.buttons.length) }, (_, i) =>
+      Math.max(pad.buttons[i] ?? 0, keys.buttons[i] ?? 0),
+    ),
     axes: pad.axes.map((value, i) => keys.axes[i] || value),
   };
 }
@@ -98,7 +100,7 @@ function same(a: number[], b: number[]) {
   return a.length === b.length && a.every((v, i) => v === b[i]);
 }
 
-const idle = (index: number): Pad => ({ index, buttons: new Array(HOME + 1).fill(0), axes: [0, 0, 0, 0] });
+const idle = (index: number): Pad => ({ index, buttons: new Array(TOUCHPAD + 1).fill(0), axes: [0, 0, 0, 0] });
 
 /** Reports controllers when they change. */
 export function watchGamepads(handlers: GamepadHandlers): GamepadWatch {
@@ -107,15 +109,16 @@ export function watchGamepads(handlers: GamepadHandlers): GamepadWatch {
   const held = new Map<number, number>();
   /** What was pressed in the app's menu stays there until it's let go. */
   const blocked = new Set<number>();
-  const homeUntil = new Map<number, number>();
+  const pressedUntil = new Map<number, [button: number, until: number]>();
   /** The keyboard, mouse or screen stands in for the first controller when there is none. */
   let standIn = false;
   let escaped = false;
   let quietSince = Date.now();
 
   function report(pad: Pad) {
-    if (Date.now() < (homeUntil.get(pad.index) ?? 0)) {
-      pad.buttons[HOME] = 1;
+    const [button, until] = pressedUntil.get(pad.index) ?? [0, 0];
+    if (Date.now() < until) {
+      pad.buttons[button] = 1;
     }
     const previous = last.get(pad.index);
     const now = Date.now();
@@ -164,7 +167,7 @@ export function watchGamepads(handlers: GamepadHandlers): GamepadWatch {
         }
       } else if (held.has(raw.index) && raw.buttons[VIEW] <= 0.5 && raw.buttons[MENU] <= 0.5) {
         if (held.get(raw.index) !== Infinity && !handlers.isPaused()) {
-          homeUntil.set(raw.index, Date.now() + HOME_PRESS_MS);
+          pressedUntil.set(raw.index, [HOME, Date.now() + PRESS_MS]);
         }
         held.delete(raw.index);
       }
@@ -183,9 +186,9 @@ export function watchGamepads(handlers: GamepadHandlers): GamepadWatch {
   }, INTERVAL_MS);
 
   return {
-    pressHome() {
+    press(button) {
       standIn ||= !getGamepads()[0];
-      homeUntil.set(0, Date.now() + HOME_PRESS_MS);
+      pressedUntil.set(0, [button, Date.now() + PRESS_MS]);
     },
     stop() {
       clearInterval(timer);

@@ -3,7 +3,8 @@ import { call, request, RoveError, type Console } from '@rove/native';
 import { copyText, dataDirectory } from './device';
 import { developmentServices } from './services';
 
-export const signedIn = ref(call('init', { dataDir: dataDirectory(), services: developmentServices() }).signedIn);
+export const started = call('init', { dataDir: dataDirectory(), services: developmentServices() });
+export const signedIn = ref(started.signedIn);
 export const signInCode = ref<{ userCode: string; verificationUri: string } | null>(null);
 /** For a moment after copying the code. */
 export const copied = ref(false);

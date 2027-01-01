@@ -11,7 +11,7 @@ use rove_xbox::{Conversation, Payload, CHANNELS};
 use serde::Deserialize;
 use serde_json::{json, Value};
 
-use crate::{store, Failure};
+use crate::{playstation, store, Failure};
 
 type Result<T> = std::result::Result<T, Failure>;
 
@@ -52,12 +52,26 @@ pub enum Request {
         small_picture: bool,
         #[serde(default)]
         max_kbps: Option<u32>,
+        #[serde(default)]
+        pin: Option<String>,
     },
     /// Trades our offer and candidates for the console's.
     Exchange {
         session: String,
         sdp: String,
         candidates: Vec<String>,
+    },
+    PlayStations,
+    StartPlayStationSignIn,
+    FinishPlayStationSignIn {
+        address: String,
+    },
+    PairPlayStation {
+        console: String,
+        code: String,
+    },
+    ForgetPlayStation {
+        console: String,
     },
 }
 
@@ -73,6 +87,7 @@ pub enum Call {
     },
     CancelSignIn,
     SignOut,
+    SignOutPlayStation,
     Channels,
     Opened {
         session: String,
@@ -145,7 +160,7 @@ impl State {
         if self.services.is_some() {
             self.test_tokens.clone()
         } else {
-            store::read(&self.data_dir)
+            store::read(&self.data_dir, store::XBOX)
         }
     }
 
@@ -154,13 +169,13 @@ impl State {
             self.test_tokens = Some(tokens);
             return Ok(());
         }
-        store::write(&self.data_dir, &tokens)
+        store::write(&self.data_dir, store::XBOX, &tokens)
     }
 
     fn clear_tokens(&mut self) {
         self.test_tokens = None;
         if self.services.is_none() {
-            store::clear(&self.data_dir);
+            store::clear(&self.data_dir, store::XBOX);
         }
     }
 }
@@ -191,15 +206,29 @@ pub fn request(request: Request) -> Result<Value> {
             with_remote(|remote| remote.type_text(&console, &text))?;
             Ok(Value::Null)
         }
+        Request::TurnOff { console } if playstation::owns(&console) => playstation::turn_off(&console),
         Request::TurnOff { console } => {
             with_remote(|remote| remote.turn_off(&console))?;
             Ok(Value::Null)
         }
-        Request::Open { session, console, width, height, small_picture, max_kbps } => open(
+        Request::Open { session, console, small_picture, max_kbps, pin, .. }
+            if playstation::owns(&console) =>
+        {
+            playstation::open(session, &console, playstation::Wanted { small_picture, max_kbps, pin })
+        }
+        Request::Open { session, console, width, height, small_picture, max_kbps, .. } => open(
             session,
             console,
             StreamConfig { width, height, small_picture, max_kbps, ..Default::default() },
         ),
+        Request::PlayStations => playstation::consoles(),
+        Request::StartPlayStationSignIn => playstation::start_sign_in(),
+        Request::FinishPlayStationSignIn { address } => playstation::finish_sign_in(&address),
+        Request::PairPlayStation { console, code } => playstation::link(&console, &code),
+        Request::ForgetPlayStation { console } => playstation::forget(&console),
+        Request::Exchange { session, sdp, candidates } if playstation::plays(&session) => {
+            playstation::exchange(&session, &sdp, &candidates)
+        }
         Request::Exchange { session: name, sdp, candidates } => {
             let signalling = lock(&session(&name)?.signalling).clone();
             let signalling = signalling.ok_or_else(|| Failure::new("the console isn't ready"))?;
@@ -213,9 +242,10 @@ pub fn call(call: Call) -> Result<Value> {
     match call {
         Call::Init { data_dir, services } => {
             let mut state = state();
+            let playstation = playstation::init(&data_dir);
             state.data_dir = data_dir;
             state.services = services;
-            Ok(json!({ "signedIn": state.read_tokens().is_some() }))
+            Ok(json!({ "signedIn": state.read_tokens().is_some(), "playStation": playstation }))
         }
         Call::CancelSignIn => {
             if let Some((_, stop)) = state().sign_in.take() {
@@ -230,10 +260,27 @@ pub fn call(call: Call) -> Result<Value> {
             state.clear_tokens();
             Ok(Value::Null)
         }
-        Call::Channels => Ok(CHANNELS
-            .iter()
-            .map(|(label, protocol)| json!({ "label": label, "protocol": protocol }))
-            .collect()),
+        Call::SignOutPlayStation => {
+            playstation::sign_out();
+            Ok(Value::Null)
+        }
+        Call::Channels => Ok(channels()),
+        Call::Opened { session, .. } | Call::GamepadRemoved { session, .. }
+            if playstation::plays(&session) =>
+        {
+            Ok(quiet(Value::Null))
+        }
+        Call::Received { session, text, .. } if playstation::plays(&session) => {
+            Ok(quiet(playstation::received(text)))
+        }
+        Call::Gamepad { session, pad } if playstation::plays(&session) => {
+            playstation::gamepad(&session, pad.state())?;
+            Ok(quiet(Value::Null))
+        }
+        Call::Close { session } if playstation::plays(&session) => {
+            playstation::close(&session);
+            Ok(Value::Null)
+        }
         Call::Opened { session, channel } => talk(&session, |c, now| {
             c.opened(&channel, now);
             None
@@ -260,6 +307,14 @@ pub fn call(call: Call) -> Result<Value> {
             Ok(Value::Null)
         }
     }
+}
+
+fn channels() -> Value {
+    CHANNELS.iter().map(|(label, protocol)| json!({ "label": label, "protocol": protocol })).collect()
+}
+
+fn quiet(event: Value) -> Value {
+    json!({ "send": [], "event": event })
 }
 
 fn talk(name: &str, act: impl FnOnce(&mut Conversation, f64) -> Option<StreamEvent>) -> Result<Value> {
@@ -405,7 +460,7 @@ fn open(name: String, console: String, mut config: StreamConfig) -> Result<Value
             if stop.is_set() {
                 return Err(rove_xbox::Error::Stopped.into());
             }
-            Ok(json!({ "stunServer": config.stun_server }))
+            Ok(json!({ "stunServer": config.stun_server, "channels": channels() }))
         }
         Err(e) => {
             state().sessions.remove(&name);
@@ -416,7 +471,7 @@ fn open(name: String, console: String, mut config: StreamConfig) -> Result<Value
 
 impl Pad {
     fn state(&self) -> GamepadState {
-        const ORDER: [Buttons; 17] = [
+        const ORDER: [Buttons; 18] = [
             Buttons::A,
             Buttons::B,
             Buttons::X,
@@ -434,6 +489,7 @@ impl Pad {
             Buttons::DPAD_LEFT,
             Buttons::DPAD_RIGHT,
             Buttons::HOME,
+            Buttons::TOUCHPAD,
         ];
         let mut buttons = Buttons::default();
         for (value, button) in self.buttons.iter().zip(ORDER) {

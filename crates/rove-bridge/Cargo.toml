@@ -11,6 +11,7 @@ crate-type = ["rlib", "staticlib", "cdylib"]
 
 [dependencies]
 rove-core.workspace = true
+rove-playstation.workspace = true
 rove-xbox.workspace = true
 log.workspace = true
 serde.workspace = true

@@ -2,7 +2,7 @@ import type { Keys } from './gamepads';
 import { hasTouchScreen } from './device';
 import { settings } from './settings';
 
-const pad: Keys = { buttons: new Array(17).fill(0), axes: [0, 0, 0, 0], escape: false };
+const pad: Keys = { buttons: new Array(18).fill(0), axes: [0, 0, 0, 0], escape: false };
 let shown = false;
 
 /** Without a controller, unless the settings say otherwise. */

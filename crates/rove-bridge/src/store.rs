@@ -1,9 +1,22 @@
 //! Where the account's tokens are kept: the keychain on Apple platforms, and elsewhere a file in
 //! the app's private directory that only the user can read.
 
-use rove_xbox::auth::Tokens;
+use serde::de::DeserializeOwned;
+use serde::Serialize;
 
 use crate::Failure;
+
+#[derive(Clone, Copy)]
+#[allow(dead_code)]
+pub struct Item {
+    service: &'static str,
+    account: &'static str,
+    file: &'static str,
+}
+
+pub const XBOX: Item = Item { service: "rove.xbox", account: "microsoft-account", file: "xbox-account.json" };
+pub const PLAYSTATION: Item =
+    Item { service: "rove.playstation", account: "consoles", file: "playstation-account.json" };
 
 #[cfg(all(target_vendor = "apple", not(target_abi = "macabi")))]
 use keychain as imp;
@@ -14,27 +27,27 @@ use file as imp;
 /// macOS keeps the keychain from apps signed ad hoc, as local builds are. Those use the file.
 #[cfg(target_abi = "macabi")]
 mod imp {
-    use super::{file, keychain};
+    use super::{file, keychain, Item};
 
-    pub fn read(dir: &str) -> Option<Vec<u8>> {
-        keychain::read(dir).or_else(|| file::read(dir))
+    pub fn read(dir: &str, item: Item) -> Option<Vec<u8>> {
+        keychain::read(dir, item).or_else(|| file::read(dir, item))
     }
 
-    pub fn write(dir: &str, data: &[u8]) -> Result<(), String> {
+    pub fn write(dir: &str, item: Item, data: &[u8]) -> Result<(), String> {
         const MISSING_ENTITLEMENT: i32 = -34018;
         // Only saving tells: reading says that there's no such item.
-        match keychain::save(data) {
-            Err(e) if e.code() == MISSING_ENTITLEMENT => file::write(dir, data),
+        match keychain::save(item, data) {
+            Err(e) if e.code() == MISSING_ENTITLEMENT => file::write(dir, item, data),
             result => {
-                file::clear(dir);
+                file::clear(dir, item);
                 result.map_err(|e| e.to_string())
             }
         }
     }
 
-    pub fn clear(dir: &str) {
-        keychain::clear(dir);
-        file::clear(dir);
+    pub fn clear(dir: &str, item: Item) {
+        keychain::clear(dir, item);
+        file::clear(dir, item);
     }
 }
 
@@ -44,24 +57,23 @@ mod keychain {
         delete_generic_password, get_generic_password, set_generic_password,
     };
 
-    const SERVICE: &str = "rove.xbox";
-    const ACCOUNT: &str = "microsoft-account";
+    use super::Item;
 
-    pub fn read(_dir: &str) -> Option<Vec<u8>> {
-        get_generic_password(SERVICE, ACCOUNT).ok()
+    pub fn read(_dir: &str, item: Item) -> Option<Vec<u8>> {
+        get_generic_password(item.service, item.account).ok()
     }
 
-    pub fn save(data: &[u8]) -> security_framework::base::Result<()> {
-        set_generic_password(SERVICE, ACCOUNT, data)
+    pub fn save(item: Item, data: &[u8]) -> security_framework::base::Result<()> {
+        set_generic_password(item.service, item.account, data)
     }
 
     #[cfg(not(target_abi = "macabi"))]
-    pub fn write(_dir: &str, data: &[u8]) -> Result<(), String> {
-        save(data).map_err(|e| e.to_string())
+    pub fn write(_dir: &str, item: Item, data: &[u8]) -> Result<(), String> {
+        save(item, data).map_err(|e| e.to_string())
     }
 
-    pub fn clear(_dir: &str) {
-        delete_generic_password(SERVICE, ACCOUNT).ok();
+    pub fn clear(_dir: &str, item: Item) {
+        delete_generic_password(item.service, item.account).ok();
     }
 }
 
@@ -70,46 +82,48 @@ mod file {
     use std::io::Write;
     use std::path::{Path, PathBuf};
 
-    fn path(dir: &str) -> PathBuf {
-        Path::new(dir).join("xbox-account.json")
+    use super::Item;
+
+    fn path(dir: &str, item: Item) -> PathBuf {
+        Path::new(dir).join(item.file)
     }
 
-    pub fn read(dir: &str) -> Option<Vec<u8>> {
-        std::fs::read(path(dir)).ok()
+    pub fn read(dir: &str, item: Item) -> Option<Vec<u8>> {
+        std::fs::read(path(dir, item)).ok()
     }
 
-    pub fn write(dir: &str, data: &[u8]) -> Result<(), String> {
+    pub fn write(dir: &str, item: Item, data: &[u8]) -> Result<(), String> {
         let write = || {
             std::fs::create_dir_all(dir)?;
             // Written beside the old file and swapped in, so a crash can't lose the sign-in.
-            let new = path(dir).with_extension("new");
+            let new = path(dir, item).with_extension("new");
             std::fs::remove_file(&new).ok();
             let mut options = std::fs::OpenOptions::new();
             options.write(true).create_new(true);
             #[cfg(unix)]
             std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
             options.open(&new)?.write_all(data)?;
-            std::fs::rename(new, path(dir))
+            std::fs::rename(new, path(dir, item))
         };
         write().map_err(|e: std::io::Error| e.to_string())
     }
 
-    pub fn clear(dir: &str) {
-        std::fs::remove_file(path(dir)).ok();
+    pub fn clear(dir: &str, item: Item) {
+        std::fs::remove_file(path(dir, item)).ok();
     }
 }
 
-pub fn read(dir: &str) -> Option<Tokens> {
-    serde_json::from_slice(&imp::read(dir)?).ok()
+pub fn read<T: DeserializeOwned>(dir: &str, item: Item) -> Option<T> {
+    serde_json::from_slice(&imp::read(dir, item)?).ok()
 }
 
-pub fn write(dir: &str, tokens: &Tokens) -> Result<(), Failure> {
-    let data = serde_json::to_vec(tokens)?;
-    imp::write(dir, &data).map_err(|e| Failure::new(format!("couldn't save the sign-in: {e}")))
+pub fn write(dir: &str, item: Item, value: &impl Serialize) -> Result<(), Failure> {
+    let data = serde_json::to_vec(value)?;
+    imp::write(dir, item, &data).map_err(|e| Failure::new(format!("couldn't save the sign-in: {e}")))
 }
 
-pub fn clear(dir: &str) {
-    imp::clear(dir)
+pub fn clear(dir: &str, item: Item) {
+    imp::clear(dir, item)
 }
 
 /// Run with `cargo test -p rove-bridge --target aarch64-apple-ios-macabi`: test programs are signed
@@ -119,11 +133,11 @@ pub fn clear(dir: &str) {
 fn without_the_keychain() {
     let dir = std::env::temp_dir().join(format!("rove-store-{}", std::process::id()));
     let dir = dir.to_str().unwrap();
-    assert_eq!(imp::read(dir), None);
-    imp::write(dir, b"first").unwrap();
-    imp::write(dir, b"second").unwrap();
-    assert_eq!(imp::read(dir).as_deref(), Some(&b"second"[..]));
-    imp::clear(dir);
-    assert_eq!(imp::read(dir), None);
+    assert_eq!(imp::read(dir, XBOX), None);
+    imp::write(dir, XBOX, b"first").unwrap();
+    imp::write(dir, XBOX, b"second").unwrap();
+    assert_eq!(imp::read(dir, XBOX).as_deref(), Some(&b"second"[..]));
+    imp::clear(dir, XBOX);
+    assert_eq!(imp::read(dir, XBOX), None);
     std::fs::remove_dir(dir).unwrap();
 }

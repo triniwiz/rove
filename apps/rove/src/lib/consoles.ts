@@ -2,7 +2,7 @@ import { ApplicationSettings } from '@nativescript/core';
 import { ref } from 'nativescript-vue';
 import type { Console } from '@rove/native';
 
-export type Shape = 'series-x' | 'series-s' | 'one-x' | 'one-s' | 'one';
+export type Shape = 'series-x' | 'series-s' | 'one-x' | 'one-s' | 'one' | 'ps5';
 export type Power = 'on' | 'standby' | 'off';
 
 const MODELS: Record<string, { name: string; shape: Shape }> = {
@@ -11,6 +11,7 @@ const MODELS: Record<string, { name: string; shape: Shape }> = {
   XboxOneX: { name: 'Xbox One X', shape: 'one-x' },
   XboxOneS: { name: 'Xbox One S', shape: 'one-s' },
   XboxOne: { name: 'Xbox One', shape: 'one' },
+  PlayStation5: { name: 'PlayStation 5', shape: 'ps5' },
 };
 
 export function modelOf(console: Console) {

@@ -7,6 +7,7 @@
 //! frequent enough for the parsing to matter: video and audio never come this way.
 
 mod platform;
+mod playstation;
 mod service;
 mod store;
 
@@ -15,17 +16,18 @@ use serde_json::{json, Value};
 pub(crate) struct Failure {
     message: String,
     signed_out: bool,
+    pin_wanted: bool,
 }
 
 impl Failure {
     fn new(message: impl Into<String>) -> Self {
-        Self { message: message.into(), signed_out: false }
+        Self { message: message.into(), signed_out: false, pin_wanted: false }
     }
 }
 
 impl From<rove_xbox::Error> for Failure {
     fn from(e: rove_xbox::Error) -> Self {
-        Self { message: e.to_string(), signed_out: matches!(e, rove_xbox::Error::SignedOut) }
+        Self { signed_out: matches!(e, rove_xbox::Error::SignedOut), ..Self::new(e.to_string()) }
     }
 }
 
@@ -49,7 +51,9 @@ fn respond(work: impl FnOnce() -> Result<Value, Failure>) -> String {
         .unwrap_or_else(|_| Err(Failure::new("internal error")));
     match result {
         Ok(value) => json!({ "ok": value }),
-        Err(e) => json!({ "error": { "message": e.message, "signedOut": e.signed_out } }),
+        Err(e) => json!({
+            "error": { "message": e.message, "signedOut": e.signed_out, "pinWanted": e.pin_wanted }
+        }),
     }
     .to_string()
 }

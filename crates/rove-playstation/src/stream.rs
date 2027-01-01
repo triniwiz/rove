@@ -41,6 +41,9 @@ const SILENCE: Duration = Duration::from_secs(5);
 const BUSY_TRIES: u32 = 5;
 const BUSY_PAUSE: Duration = Duration::from_secs(2);
 const SOUND_US: u64 = 10_000;
+const CLOCK_GAIN: f64 = 0.05;
+const CLOCK_STEP_GAIN: f64 = 0.001;
+const CLOCK_LIMIT_US: f64 = 100_000.0;
 
 const CONNECT: u64 = 0;
 const CONNECT_REPLY: u64 = 1;
@@ -76,6 +79,8 @@ struct Shared {
     stop: AtomicBool,
     keyframe: AtomicBool,
     closed: AtomicBool,
+    pin_wanted: AtomicBool,
+    controls: Mutex<Option<Controls>>,
     outbox: Mutex<Option<Outbox>>,
 }
 
@@ -112,6 +117,9 @@ impl PlayStationSession {
         std::thread::Builder::new().name("rove-playstation".into()).spawn(move || {
             let result = play(address, &pairing, &values, &config, &shared, &mut sink);
             shared.outbox.lock().unwrap_or_else(PoisonError::into_inner).take();
+            shared.controls.lock().unwrap_or_else(PoisonError::into_inner).take();
+            let pin_wanted = matches!(result, Err(Error::PinWanted { .. }));
+            shared.pin_wanted.store(pin_wanted, Ordering::Relaxed);
             sink.on_event(StreamEvent::Ended(match result {
                 Ok(reason) => reason,
                 Err(Error::Stopped) => EndReason::Stopped,
@@ -120,6 +128,17 @@ impl PlayStationSession {
             }));
         })?;
         Ok(session)
+    }
+
+    pub fn pin_wanted(&self) -> bool {
+        self.0.pin_wanted.load(Ordering::Relaxed)
+    }
+
+    pub fn rest(&self) -> Result<()> {
+        match &*self.0.controls.lock().unwrap_or_else(PoisonError::into_inner) {
+            Some(controls) => controls.rest(),
+            None => Err(Error::Silent),
+        }
     }
 }
 
@@ -170,6 +189,7 @@ fn play(
     let id = wait_until_ready(&mut session, config)?;
     shared.running()?;
     let keys = session.keys();
+    *shared.controls.lock().unwrap_or_else(PoisonError::into_inner) = Some(session.controls());
     let watched = shared.clone();
     std::thread::Builder::new().name("rove-playstation-control".into()).spawn(move || {
         loop {
@@ -322,7 +342,7 @@ impl Stream {
 
     fn pump(&mut self, config: &Config, shared: &Shared, sink: &mut dyn EventSink) -> Result<EndReason> {
         let start = Instant::now();
-        let mut picture = Picture::new(config.codec, start);
+        let mut picture = Picture::new(config, start);
         let mut sounds = Sounds::default();
         let (mut video_count, mut audio_count) = (Count::default(), Count::default());
         let (mut heartbeat, mut congestion, mut stats, mut heard) = (start, start, start, start);
@@ -423,9 +443,41 @@ impl Stream {
     }
 }
 
+struct Clock {
+    last: Option<(u64, f64)>,
+    step: f64,
+}
+
+impl Clock {
+    fn new(fps: u32) -> Self {
+        Self { last: None, step: 1e6 / f64::from(fps.max(1)) }
+    }
+
+    fn time(&mut self, number: u64, arrived: Duration) -> u64 {
+        let arrived = arrived.as_secs_f64() * 1e6;
+        let time = match self.last {
+            Some((last, time)) => {
+                let frames = number.saturating_sub(last) as f64;
+                let expected = time + self.step * frames;
+                let late = arrived - expected;
+                if late.abs() > CLOCK_LIMIT_US {
+                    arrived.max(time + 1.0)
+                } else {
+                    self.step += late * CLOCK_STEP_GAIN / frames.max(1.0);
+                    (expected + late * CLOCK_GAIN).max(time + 1.0)
+                }
+            }
+            None => arrived,
+        };
+        self.last = Some((number, time));
+        time as u64
+    }
+}
+
 struct Picture {
     codec: VideoCodec,
     start: Instant,
+    clock: Clock,
     frames: Frames,
     gate: KeyframeGate,
     profile: Option<usize>,
@@ -436,10 +488,11 @@ struct Picture {
 }
 
 impl Picture {
-    fn new(codec: VideoCodec, start: Instant) -> Self {
+    fn new(config: &Config, start: Instant) -> Self {
         Self {
-            codec,
+            codec: config.codec,
             start,
+            clock: Clock::new(config.fps),
             frames: Frames::default(),
             gate: KeyframeGate::default(),
             profile: None,
@@ -462,9 +515,12 @@ impl Picture {
         self.received += 1;
         if let Some((first, last)) = frame.lost {
             log::debug!("lost frames {first} to {last}");
+            self.dropped += last + 1 - first;
             let range = Message::default().number(1, first & 0xffff).number(2, last & 0xffff);
             outbox.lock().message(2, Message::of(CORRUPT_FRAMES).message(6, range));
         }
+        let timestamp_us =
+            self.clock.time(frame.number, frame.received.saturating_duration_since(self.start));
         let keyframe = is_keyframe(self.codec, &frame.data);
         let decision = self.gate.on_frame(now, keyframe, frame.lost.is_none());
         if decision.request_keyframe {
@@ -483,7 +539,7 @@ impl Picture {
         sink.on_event(StreamEvent::Video(VideoFrame {
             codec: self.codec,
             data: data.into(),
-            timestamp_us: frame.received.saturating_duration_since(self.start).as_micros() as u64,
+            timestamp_us,
             keyframe,
             received_at: frame.received,
         }));

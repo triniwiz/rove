@@ -1,6 +1,7 @@
 <script lang="ts" setup>
 import { computed, onUnmounted, ref, $navigateBack } from 'nativescript-vue';
-import { signOut } from '../lib/account';
+import { signedIn, signOut } from '../lib/account';
+import { playStationSignedIn, signOutPlayStation } from '../lib/playstation';
 import { watchButtons, watchNavigation } from '../lib/gamepads';
 import { hasTouchScreen, isMac } from '../lib/device';
 import { useConfirm, useTiles } from '../lib/focus';
@@ -75,10 +76,18 @@ interface Control {
   change?: (step: number) => void;
 }
 
-const { asking: signingOut, press: pressSignOut } = useConfirm(() => {
+const { asking: leavingXbox, press: pressXbox } = useConfirm(() => {
   signOut();
   leave();
 });
+const { asking: leavingPlayStation, press: pressPlayStation } = useConfirm(() => {
+  signOutPlayStation();
+  leave();
+});
+const accounts = computed(() => [
+  ...(signedIn.value ? [{ id: 'xbox', name: 'Xbox', asking: leavingXbox.value, run: pressXbox }] : []),
+  ...(playStationSignedIn.value ? [{ id: 'playStation', name: 'PlayStation', asking: leavingPlayStation.value, run: pressPlayStation }] : []),
+]);
 
 const limit = (value: number, max: number) => Number(Math.max(0, Math.min(max, value)).toFixed(2));
 
@@ -104,7 +113,7 @@ const controls = computed<Control[]>(() => [
   toggle('microphone'),
   ...(keysChanged.value ? [{ id: 'resetKeys', run: () => ((focused.value = 'microphone'), resetKeys()) }] : []),
   ...(hasKeyboard ? KEY_ACTIONS.map(({ id }) => ({ id: `key-${id}`, run: () => chooseKey(id) })) : []),
-  { id: 'signOut', run: pressSignOut },
+  ...accounts.value,
 ]);
 const isFocused = (id: string) => controller.value && focused.value === id;
 const ring = (id: string) => (isFocused(id) ? 'border-emerald-500' : 'border-white/70 dark:border-white/10');
@@ -119,7 +128,7 @@ function move(dx: number, dy: number) {
   const next = current ? tiles.next(controls.value.map((c) => c.id), current.id, dx, dy) : 'quality';
   if (next) {
     focused.value = next;
-    signingOut.value = false;
+    leavingXbox.value = leavingPlayStation.value = false;
     tiles.reveal(next);
   }
 }
@@ -260,12 +269,14 @@ function leave() {
         </section>
 
         <button
-          :ref="(element: any) => tiles.keep('signOut', element)"
+          v-for="account in accounts"
+          :key="account.id"
+          :ref="(element: any) => tiles.keep(account.id, element)"
           class="btn border-2 bg-red-600/10 text-red-700 active:bg-red-600/25 dark:bg-red-500/15 dark:text-red-300"
-          :class="buttonRing('signOut')"
-          @tap="pressSignOut"
+          :class="buttonRing(account.id)"
+          @tap="account.run"
         >
-          {{ signingOut ? 'Really sign out?' : 'Sign out' }}
+          {{ account.asking ? 'Really sign out?' : `Sign out of ${account.name}` }}
         </button>
       </main>
     </Scroll>

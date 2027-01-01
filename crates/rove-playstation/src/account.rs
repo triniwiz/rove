@@ -53,6 +53,10 @@ impl SignIn {
         format!("{}/authorize?{}", self.server, query.join("&"))
     }
 
+    pub fn redirect(&self) -> &str {
+        &self.app.redirect
+    }
+
     pub fn finish(&self, landed_on: &str) -> Result<AccountId> {
         let code = code_in(landed_on).ok_or(Error::SignInAddress)?;
         let agent: ureq::Agent = ureq::Agent::config_builder()

@@ -3,6 +3,7 @@ export interface Console {
   deviceName: string;
   consoleType: string;
   powerState: string;
+  paired?: boolean;
 }
 
 export interface Game {
@@ -35,7 +36,9 @@ export type StreamEvent =
       leftTrigger: number;
       rightTrigger: number;
       durationMs: number;
-    };
+    }
+  | { type: 'stats'; lost: number }
+  | { type: 'ended'; message: string };
 
 /** What to send on which data channel, in order. */
 export interface Talk {
@@ -52,14 +55,19 @@ export interface Pad {
 
 export class RoveError extends Error {
   readonly signedOut: boolean;
+  readonly pinWanted: boolean;
 }
 
 /** Quick calls, answered at once. */
 export interface Calls {
   /** `services` points at `fake-xbox` instead of Microsoft's servers, for development. */
-  init(p: { dataDir: string; services?: string }): { signedIn: boolean };
+  init(p: { dataDir: string; services?: string }): {
+    signedIn: boolean;
+    playStation: { ready: boolean; signedIn: boolean };
+  };
   cancelSignIn(): null;
   signOut(): null;
+  signOutPlayStation(): null;
   channels(): { label: string; protocol: string }[];
   opened(p: { session: string; channel: string }): Talk;
   received(p: { session: string; channel: string; text?: string; bytes?: number[] }): Talk;
@@ -73,6 +81,11 @@ export interface Requests {
   startSignIn(): { userCode: string; verificationUri: string };
   finishSignIn(): { signedIn: true };
   consoles(): Console[];
+  playStations(): Console[];
+  startPlayStationSignIn(): { page: string; redirect: string };
+  finishPlayStationSignIn(p: { address: string }): { signedIn: true };
+  pairPlayStation(p: { console: string; code: string }): null;
+  forgetPlayStation(p: { console: string }): null;
   /** Games first, the last played ones before the others. */
   games(p: { console: string }): Game[];
   /** Those who are online first, and favorites before the others. */
@@ -90,7 +103,8 @@ export interface Requests {
     height: number;
     smallPicture?: boolean;
     maxKbps?: number | null;
-  }): { stunServer: string | null };
+    pin?: string;
+  }): { stunServer: string | null; channels: { label: string; protocol: string }[] };
   exchange(p: { session: string; sdp: string; candidates: string[] }): { sdp: string; candidates: string[] };
 }
 

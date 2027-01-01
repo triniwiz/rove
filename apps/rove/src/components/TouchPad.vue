@@ -3,8 +3,26 @@ import { onUnmounted, reactive } from 'nativescript-vue';
 import { showTouchPad, touchButton } from '../lib/touch';
 import TouchStick from './TouchStick.vue';
 
+const props = defineProps<{ playStation: boolean }>();
 const pressed = reactive<Record<number, boolean>>({});
-const TOP = [
+const TOP = (props.playStation
+  ? [
+      [
+        [6, 'L2'],
+        [4, 'L1'],
+      ],
+      [
+        [8, 'Create'],
+        [17, 'Pad'],
+        [16, 'PS'],
+        [9, 'Options'],
+      ],
+      [
+        [5, 'R1'],
+        [7, 'R2'],
+      ],
+    ]
+  : [
   [
     [6, 'LT'],
     [4, 'LB'],
@@ -18,7 +36,7 @@ const TOP = [
     [5, 'RB'],
     [7, 'RT'],
   ],
-] as [number, string][][];
+]) as [number, string][][];
 /** On a narrow screen, the middle ones get their own row. */
 const TOP_PLACES = ['order-1', 'order-3 w-full justify-center landscape:order-2 landscape:w-auto', 'order-2 landscape:order-3'];
 const DPAD = [
@@ -27,12 +45,19 @@ const DPAD = [
   [15, 'rotate-90', 'left-24 top-12'],
   [13, 'rotate-180', 'left-12 top-24'],
 ] as [number, string, string][];
-const FACE = [
+const FACE = (props.playStation
+  ? [
+      [3, '△', 'left-12 top-0', 'text-emerald-300'],
+      [2, '□', 'left-0 top-12', 'text-pink-300'],
+      [1, '○', 'left-24 top-12', 'text-red-300'],
+      [0, '✕', 'left-12 top-24', 'text-sky-300'],
+    ]
+  : [
   [3, 'Y', 'left-12 top-0', 'text-amber-300'],
   [2, 'X', 'left-0 top-12', 'text-sky-300'],
   [1, 'B', 'left-24 top-12', 'text-red-300'],
   [0, 'A', 'left-12 top-24', 'text-emerald-300'],
-] as [number, string, string, string][];
+]) as [number, string, string, string][];
 
 showTouchPad(true);
 onUnmounted(() => showTouchPad(false));

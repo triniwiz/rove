@@ -7,11 +7,12 @@ import { settings } from '../lib/settings';
 import LevelSlider from './LevelSlider.vue';
 import ToggleSwitch from './ToggleSwitch.vue';
 
-const props = defineProps<{ name: string; details: string; muted: boolean; talking: boolean | null; controller: boolean; connected: boolean }>();
+const props = defineProps<{ name: string; playStation: boolean; details: string; muted: boolean; talking: boolean | null; controller: boolean; connected: boolean }>();
 const emit = defineEmits<{
   'update:muted': [value: boolean];
   'update:talking': [value: boolean];
   home: [];
+  touchpad: [];
   games: [];
   friends: [];
   type: [];
@@ -30,7 +31,10 @@ interface Item {
 const { asking: turningOff, press: turnOff } = useConfirm(() => emit('turnOff'));
 const focused = ref({ row: 0, column: 0 });
 
-const actions: Item[] = [
+const actions: Item[] = props.playStation ? [
+  { id: 'home', name: 'PS button', run: () => emit('home') },
+  { id: 'touchpad', name: 'Touchpad', run: () => emit('touchpad') },
+] : [
   { id: 'home', name: 'Xbox button', run: () => emit('home') },
   { id: 'games', name: 'Games', run: () => emit('games') },
   { id: 'friends', name: 'Friends', run: () => emit('friends') },
@@ -47,7 +51,7 @@ const switches = computed(() => [
     : []),
 ]);
 const endings = computed<Item[]>(() => [
-  { id: 'off', name: turningOff.value ? 'Really turn it off?' : 'Turn off Xbox', run: turnOff },
+  { id: 'off', name: turningOff.value ? 'Really turn it off?' : props.playStation ? 'Rest mode' : 'Turn off Xbox', run: turnOff },
   { id: 'leave', name: 'Disconnect', run: () => emit('leave') },
 ]);
 const rows = computed<Item[][]>(() => [

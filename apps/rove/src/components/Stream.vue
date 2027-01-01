@@ -2,9 +2,11 @@
 import { computed, onUnmounted, ref, watch, $navigateBack } from 'nativescript-vue';
 import { request, type Console, type Game } from '@rove/native';
 import { describe } from '../lib/account';
-import { rememberConsole } from '../lib/consoles';
+import { modelOf, rememberConsole } from '../lib/consoles';
+import { setTyping } from '../lib/keyboard';
+import { isPlayStation } from '../lib/playstation';
 import { developmentAutoplay } from '../lib/services';
-import { watchNavigation } from '../lib/gamepads';
+import { HOME, TOUCHPAD, watchNavigation } from '../lib/gamepads';
 import { hideSystemBars, watchBackButton } from '../lib/device';
 import { canCaptureMouse, captureMouse, mouseCaptured } from '../lib/mouse';
 import { settings } from '../lib/settings';
@@ -20,6 +22,8 @@ import TypeText from './TypeText.vue';
 
 const props = defineProps<{ console: Console; game?: Game }>();
 rememberConsole(props.console);
+const playStation = isPlayStation(props.console);
+const model = modelOf(props.console).name;
 
 const menu = ref(developmentAutoplay());
 const panel = ref<'games' | 'friends' | 'type' | null>(null);
@@ -27,7 +31,7 @@ const controller = ref(false);
 const notice = ref('');
 let noticeTimer: ReturnType<typeof setTimeout> | undefined;
 
-const { state, error, media, stats, muted, talking, pressHome, retry, stop } = useStream(props.console, {
+const { state, error, media, stats, muted, talking, pin, pinWanted, press, retry, stop } = useStream(props.console, {
   onMenu: () => (menu.value || panel.value ? closeMenu() : (menu.value = true)),
   isPaused: () => menu.value || !!panel.value,
 });
@@ -115,6 +119,7 @@ function clean() {
   stopNavigation();
   stopBackButton();
   showSystemBars();
+  setTyping(false);
   stop();
 }
 onUnmounted(clean);
@@ -122,11 +127,11 @@ onUnmounted(clean);
 const status = computed(() => {
   switch (state.value) {
     case 'waking':
-      return `Waking ${props.console.deviceName || 'your Xbox'}…`;
+      return `Waking ${props.console.deviceName || `your ${model}`}…`;
     case 'connecting':
       return 'Connecting…';
     case 'reconnecting':
-      return `Lost contact with ${props.console.deviceName || 'your Xbox'}. Reconnecting…`;
+      return `Lost contact with ${props.console.deviceName || `your ${model}`}. Reconnecting…`;
     case 'ended':
       return error.value || 'The stream has ended';
     default:
@@ -160,7 +165,7 @@ function leave() {
         <WebRTCView v-if="media" class="absolute inset-0" :srcObject="media" scaling="fit" />
       </div>
 
-      <TouchPad v-if="touchPad" />
+      <TouchPad v-if="touchPad" :playStation="playStation" />
 
       <Connecting
         v-if="state === 'waking' || state === 'connecting'"
@@ -173,6 +178,16 @@ function leave() {
       <div v-else-if="status" class="absolute inset-0 flex flex-col items-center justify-center gap-4 bg-black/60 px-8">
         <Spinner v-if="state === 'reconnecting'" />
         <span class="text-center text-xl font-semibold text-white">{{ status }}</span>
+        <input
+          v-if="pinWanted"
+          :value="pin"
+          type="password"
+          placeholder="PIN"
+          class="w-40 rounded-2xl border border-white/15 bg-white/10 px-5 py-3 text-center text-lg text-white placeholder:text-slate-400"
+          @focus="setTyping(true)"
+          @blur="setTyping(false)"
+          @input="pin = $event.target.value.trim()"
+        />
         <div class="flex flex-row flex-wrap justify-center gap-3">
           <button v-if="state === 'ended'" class="btn btn-main" @tap="retry">Try again</button>
           <button class="btn bg-white/15 text-white active:bg-white/30" @tap="leave">
@@ -182,7 +197,7 @@ function leave() {
       </div>
 
       <div v-if="!status && (notice || (stats && stats.stalledFor >= 2))" class="absolute left-0 right-0 top-0 flex flex-col items-center px-5 py-5">
-        <span class="rounded-2xl bg-black/70 px-5 py-3 text-base font-semibold text-white">{{ notice || 'Waiting for the Xbox…' }}</span>
+        <span class="rounded-2xl bg-black/70 px-5 py-3 text-base font-semibold text-white">{{ notice || `Waiting for the ${model}…` }}</span>
       </div>
 
       <div v-if="!status && !menu && settings.showStats && details" class="absolute right-0 px-3 py-3" :class="touchPad ? 'left-0 top-32 flex flex-col items-center landscape:top-14' : 'top-0'">
@@ -193,11 +208,13 @@ function leave() {
         v-if="!status && menu && !panel"
         v-model:muted="muted"
         v-model:talking="talking"
-        :name="props.console.deviceName || 'Xbox'"
+        :name="props.console.deviceName || model"
+        :playStation="playStation"
         :details="details"
         :controller="controller"
         :connected="connected"
-        @home="(closeMenu(), pressHome())"
+        @home="(closeMenu(), press(HOME))"
+        @touchpad="(closeMenu(), press(TOUCHPAD))"
         @games="panel = 'games'"
         @friends="panel = 'friends'"
         @type="panel = 'type'"

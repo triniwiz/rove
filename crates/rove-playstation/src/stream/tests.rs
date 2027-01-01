@@ -259,3 +259,24 @@ fn counts_lost_packets() {
     assert_eq!(count.take(), (5, 1));
     assert_eq!(count.take(), (0, 0));
 }
+
+#[test]
+fn evens_out_picture_times() {
+    for fps in [60, 30] {
+        let mut clock = Clock::new(60);
+        let times: Vec<u64> = (0..600)
+            .map(|i| {
+                let jitter = [0, 3, 1, 7, 2][i as usize % 5];
+                clock.time(i + 1, Duration::from_micros(i * 1_000_000 / fps + jitter * 1000))
+            })
+            .collect();
+        let step = 1e6 / fps as f64;
+        for pair in times[400..].windows(2) {
+            assert!(((pair[1] - pair[0]) as f64 - step).abs() < 700.0, "{fps}: {pair:?}");
+        }
+        assert!((times[599] as f64 - 599.0 * step - 2600.0).abs() < 3000.0);
+    }
+    let mut clock = Clock::new(60);
+    clock.time(1, Duration::ZERO);
+    assert_eq!(clock.time(2, Duration::from_secs(3)), 3_000_000);
+}

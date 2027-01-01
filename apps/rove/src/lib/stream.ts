@@ -45,6 +45,8 @@ type MenuHandlers = Pick<GamepadHandlers, 'onMenu' | 'isPaused'>;
 export function useStream(console_: Console, menu: MenuHandlers) {
   const state = ref<StreamState>('waking');
   const error = ref('');
+  const pin = ref('');
+  const pinWanted = ref(false);
   const media = shallowRef<MediaStream | null>(null);
   const stats = ref<Stats | null>(null);
   const muted = ref(false);
@@ -74,11 +76,12 @@ export function useStream(console_: Console, menu: MenuHandlers) {
     clearTimeout(timer);
     stopped = false;
     error.value = '';
+    pinWanted.value = false;
     stats.value = null;
     if (!lostAt) {
       state.value = 'waking';
     }
-    const current: Attempt = startAttempt(console_, menu, {
+    const current: Attempt = startAttempt(console_, pin.value, menu, {
       onState(next) {
         if (current !== attempt) {
           return;
@@ -104,10 +107,11 @@ export function useStream(console_: Console, menu: MenuHandlers) {
       },
       onMedia: (stream) => current === attempt && (media.value = stream),
       onStats: (value) => current === attempt && (stats.value = value),
-      onEnd(message, canRetry) {
+      onEnd(message, canRetry, wantsPin) {
         if (current !== attempt) {
           return;
         }
+        pinWanted.value = wantsPin;
         if (canRetry && (lostAt || state.value === 'streaming')) {
           restart(message);
         } else {
@@ -127,7 +131,7 @@ export function useStream(console_: Console, menu: MenuHandlers) {
       streamingSince = 0;
     }
     if (shortStreams >= MAX_SHORT_STREAMS) {
-      finish('The Xbox keeps ending the stream soon after it starts');
+      finish('The console keeps ending the stream soon after it starts');
       return;
     }
     if (Date.now() - lostAt > GIVE_UP_AFTER_MS) {
@@ -168,7 +172,9 @@ export function useStream(console_: Console, menu: MenuHandlers) {
     stats,
     muted,
     talking,
-    pressHome: () => attempt?.pressHome(),
+    pin,
+    pinWanted,
+    press: (button: number) => attempt?.press(button),
     retry: start,
     stop() {
       stopSound();
@@ -178,7 +184,7 @@ export function useStream(console_: Console, menu: MenuHandlers) {
 }
 
 interface Attempt {
-  pressHome(): void;
+  press(button: number): void;
   stop(): void;
 }
 
@@ -192,17 +198,22 @@ interface AttemptHandlers {
   onState(state: StreamState): void;
   onMedia(media: MediaStream): void;
   onStats(stats: Stats): void;
-  onEnd(message: string, canRetry: boolean): void;
+  onEnd(message: string, canRetry: boolean, pinWanted: boolean): void;
 }
 
-function startAttempt(console_: Console, menu: MenuHandlers, handlers: AttemptHandlers): Attempt {
-  const session = `xbox-${++sessions}`;
+function startAttempt(console_: Console, pin: string, menu: MenuHandlers, handlers: AttemptHandlers): Attempt {
+  const session = `stream-${++sessions}`;
   const channels = new Map<string, RTCDataChannel>();
   const cleanups: (() => void)[] = [];
   let state: StreamState = 'waking';
   let pc: RTCPeerConnection | null = null;
   let gamepads: GamepadWatch | null = null;
   let ended = false;
+  let lost: number | null = null;
+
+  function report(stats: Stats) {
+    handlers.onStats(lost === null ? stats : { ...stats, lost, roundTripMs: null });
+  }
 
   function setState(next: StreamState) {
     state = next;
@@ -219,6 +230,10 @@ function startAttempt(console_: Console, menu: MenuHandlers, handlers: AttemptHa
     }
     if (event?.type === 'rumble') {
       rumble(event);
+    } else if (event?.type === 'stats') {
+      lost = event.lost;
+    } else if (event?.type === 'ended') {
+      end(new Error(event.message));
     }
   }
 
@@ -239,17 +254,18 @@ function startAttempt(console_: Console, menu: MenuHandlers, handlers: AttemptHa
     const message = describe(e);
     console.log(`stream: ended ${message}`);
     stop();
-    handlers.onEnd(message, !(e instanceof RoveError && e.signedOut));
+    handlers.onEnd(message, !(e instanceof RoveError && e.signedOut), e instanceof RoveError && e.pinWanted);
   }
 
   async function connect() {
     const { smallPicture, maxKbps } = QUALITIES[settings.quality];
-    const { stunServer } = await request('open', {
+    const { stunServer, channels: wanted } = await request('open', {
       session,
       console: console_.serverId,
       ...SIZE,
       smallPicture,
       maxKbps,
+      pin: pin || undefined,
     });
     if (ended) {
       return;
@@ -281,7 +297,7 @@ function startAttempt(console_: Console, menu: MenuHandlers, handlers: AttemptHa
     connection.addTransceiver(microphone ?? 'audio', { direction: microphone ? 'sendrecv' : 'recvonly' });
     preferH264(connection.addTransceiver('video', { direction: 'recvonly' }));
 
-    for (const { label, protocol } of call('channels')) {
+    for (const { label, protocol } of wanted) {
       const channel = connection.createDataChannel(label, { ordered: true, protocol });
       channels.set(label, channel);
       channel.onopen = () => !ended && talk(call('opened', { session, channel: label }));
@@ -332,7 +348,7 @@ function startAttempt(console_: Console, menu: MenuHandlers, handlers: AttemptHa
       onRemoved: (index) => talk(call('gamepadRemoved', { session, index })),
       ...menu,
     });
-    cleanups.push(keepAwake(), stopRumble, watchStats(connection, handlers.onStats), gamepads.stop);
+    cleanups.push(keepAwake(), stopRumble, watchStats(connection, report), gamepads.stop);
   }
 
   /** Resolves once connected, and from then on follows the connection. */
@@ -369,7 +385,7 @@ function startAttempt(console_: Console, menu: MenuHandlers, handlers: AttemptHa
 
   connect().catch(end);
 
-  return { pressHome: () => gamepads?.pressHome(), stop };
+  return { press: (button) => gamepads?.press(button), stop };
 }
 
 /** `null` when it isn't allowed, and the stream goes on without it. */
