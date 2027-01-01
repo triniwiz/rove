@@ -11,7 +11,11 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use rove_core::{EndReason, Session, StreamEvent};
-use rove_playstation::{account::SignIn, pairing::Pairing, Values};
+use rove_playstation::account::SignIn;
+use rove_playstation::discovery::{Console, Power};
+use rove_playstation::pairing::Pairing;
+use rove_playstation::session::{self, Codec, Event};
+use rove_playstation::Values;
 use rove_xbox::api::Client;
 use rove_xbox::auth::{Auth, Poll, Tokens};
 use rove_xbox::games::{Endpoints, Remote};
@@ -34,6 +38,8 @@ const USAGE: &str = "usage:
   rove playstation login               sign in once, to find the account's number
   rove playstation pair <code> [address]
                                        pair with the PlayStation that shows the code
+  rove playstation wake                wake the paired PlayStation
+  rove playstation check [seconds]     open a session, keep it for a while and close it
 
 Set RUST_LOG=debug for details.";
 
@@ -56,6 +62,9 @@ fn main() -> ExitCode {
         ["playstation", "login"] => playstation_login(),
         ["playstation", "pair", code] => pair(code, None),
         ["playstation", "pair", code, address] => pair(code, Some(address)),
+        ["playstation", "wake"] => playstation_wake().map(|_| ()),
+        ["playstation", "check"] => playstation_check(20),
+        ["playstation", "check", seconds] => seconds.parse().map_err(Into::into).and_then(playstation_check),
         _ => {
             eprintln!("{USAGE}");
             return ExitCode::from(2);
@@ -112,16 +121,73 @@ fn pair(code: &str, address: Option<&str>) -> Result<()> {
         },
     };
     let new = rove_playstation::pairing::pair(address, account, code, &values)?;
-    let path = config_path("playstation-consoles.json")?;
-    let mut all: Vec<Pairing> = match fs::read(&path) {
-        Ok(text) => serde_json::from_slice(&text)?,
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Vec::new(),
-        Err(e) => return Err(e.into()),
-    };
+    let mut all = pairings()?;
     println!("Paired with {}", new.name);
     all.retain(|pairing| pairing.id != new.id);
     all.push(new);
-    save_private(path, &serde_json::to_vec(&all)?)
+    save_private(config_path("playstation-consoles.json")?, &serde_json::to_vec(&all)?)
+}
+
+fn pairings() -> Result<Vec<Pairing>> {
+    match fs::read(config_path("playstation-consoles.json")?) {
+        Ok(text) => Ok(serde_json::from_slice(&text)?),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(Vec::new()),
+        Err(e) => Err(e.into()),
+    }
+}
+
+fn playstation_wake() -> Result<(Console, Pairing)> {
+    let pairings = pairings()?;
+    if pairings.is_empty() {
+        return Err("pair first: rove playstation pair <code>".into());
+    }
+    let (console, pairing) = rove_playstation::discovery::find(Duration::from_secs(3))?
+        .into_iter()
+        .find_map(|c| pairings.iter().find(|p| p.id == c.id).map(|p| (c, p.clone())))
+        .ok_or("the paired PlayStation didn't answer")?;
+    if console.power == Power::On {
+        println!("{} is on", console.name);
+        return Ok((console, pairing));
+    }
+    println!("Waking {}", console.name);
+    let console = rove_playstation::wake::wake(console.address, &pairing)?;
+    println!("{} is on", console.name);
+    Ok((console, pairing))
+}
+
+fn playstation_check(seconds: u64) -> Result<()> {
+    let values = playstation_values()?;
+    let (console, pairing) = playstation_wake()?;
+    let mut session = session::Session::open(console.address, &pairing, Codec::H264, &values)?;
+    println!("Connected");
+    let controls = session.controls();
+    while let Some(event) = session.next_event()? {
+        match event {
+            Event::Ready(_) => {
+                println!("The session is ready. Closing it in {seconds} seconds");
+                let controls = controls.clone();
+                std::thread::spawn(move || {
+                    std::thread::sleep(Duration::from_secs(seconds));
+                    controls.close();
+                });
+            }
+            Event::PinWanted { wrong } => {
+                println!("{}", if wrong { "Wrong PIN. Try again:" } else { "The account's PIN:" });
+                let controls = controls.clone();
+                std::thread::spawn(move || {
+                    let mut pin = String::new();
+                    if std::io::stdin().read_line(&mut pin).is_ok() {
+                        if let Err(e) = controls.answer_pin(pin.trim()) {
+                            eprintln!("error: {e}");
+                        }
+                    }
+                });
+            }
+            Event::Hidden(hidden) => println!("Picture {}", if hidden { "hidden" } else { "shown" }),
+        }
+    }
+    println!("Closed");
+    Ok(())
 }
 
 fn token_path() -> Result<PathBuf> {

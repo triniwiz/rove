@@ -27,7 +27,7 @@ impl Model {
         }
     }
 
-    fn protocol_version(self) -> &'static str {
+    pub(crate) fn protocol_version(self) -> &'static str {
         match self {
             Model::Ps4 => "00020020",
             Model::Ps5 => "00030010",

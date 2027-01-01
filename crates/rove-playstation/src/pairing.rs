@@ -1,6 +1,6 @@
 use std::collections::HashMap;
 use std::fmt;
-use std::io::{ErrorKind, Read, Write};
+use std::io::{ErrorKind, Write};
 use std::net::{IpAddr, SocketAddr, TcpStream, UdpSocket};
 use std::str::FromStr;
 use std::time::{Duration, Instant};
@@ -8,13 +8,13 @@ use std::time::{Duration, Instant};
 use base64::prelude::{Engine, BASE64_STANDARD};
 use serde::{Deserialize, Serialize};
 
+use crate::answer::{read_answer, Answer};
 use crate::crypto::{decrypt, encrypt, initial_vector, Key};
-use crate::{hex, Error, Refusal, Result, Values};
+use crate::{hex, Error, Result, Values};
 
 const PORT: u16 = 9295;
 const WAIT: Duration = Duration::from_secs(3);
 const PAUSE: Duration = Duration::from_millis(100);
-const LONGEST_ANSWER: u64 = 64 * 1024;
 const FILLER: [u8; 480] = [b'A'; 480];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -65,6 +65,12 @@ pub struct Pairing {
     pub secret: [u8; 16],
 }
 
+impl Pairing {
+    pub(crate) fn registration_text(&self) -> &[u8] {
+        self.registration.split(|&byte| byte == 0).next().unwrap_or_default()
+    }
+}
+
 impl fmt::Debug for Pairing {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("Pairing").field("id", &self.id).field("name", &self.name).finish_non_exhaustive()
@@ -93,7 +99,7 @@ pub fn pair_at(console: SocketAddr, account: AccountId, code: Code, values: &Val
     stream.set_read_timeout(Some(WAIT))?;
     stream.set_write_timeout(Some(WAIT))?;
     stream.write_all(&request)?;
-    exchange.answer(read_answer(stream)?)
+    exchange.answer(read_answer(&mut stream)?)
 }
 
 fn wait_for_link_screen(console: SocketAddr) -> Result<()> {
@@ -116,43 +122,6 @@ fn wait_for_link_screen(console: SocketAddr) -> Result<()> {
         }
     }
     Err(Error::NotLinking)
-}
-
-struct Answer {
-    status: u16,
-    reason: Option<u32>,
-    body: Vec<u8>,
-}
-
-fn read_answer(stream: impl Read) -> Result<Answer> {
-    let mut stream = stream.take(LONGEST_ANSWER);
-    let mut data = Vec::new();
-    let mut part = [0; 2048];
-    loop {
-        if let Some(end) = data.windows(4).position(|w| w == b"\r\n\r\n") {
-            let head = String::from_utf8_lossy(&data[..end]).into_owned();
-            let mut lines = head.split("\r\n");
-            let status = lines
-                .next()
-                .and_then(|line| line.strip_prefix("HTTP/1.")?.split(' ').nth(1)?.parse().ok())
-                .ok_or(Error::Answer("no status"))?;
-            let headers: HashMap<String, &str> = lines
-                .filter_map(|line| line.split_once(':'))
-                .map(|(name, value)| (name.trim().to_ascii_lowercase(), value.trim()))
-                .collect();
-            let length = headers.get("content-length").and_then(|v| v.parse().ok()).unwrap_or(0);
-            let body = &data[end + 4..];
-            if body.len() >= length {
-                let reason =
-                    headers.get("rp-application-reason").and_then(|v| u32::from_str_radix(v, 16).ok());
-                return Ok(Answer { status, reason, body: body[..length].to_vec() });
-            }
-        }
-        match stream.read(&mut part)? {
-            0 => return Err(Error::Answer("it ended early")),
-            length => data.extend_from_slice(&part[..length]),
-        }
-    }
 }
 
 struct Exchange {
@@ -187,7 +156,7 @@ impl Exchange {
 
     fn answer(&self, answer: Answer) -> Result<Pairing> {
         if answer.status != 200 {
-            return Err(Error::Refused(Refusal::new(answer.status, answer.reason)));
+            return Err(Error::Refused(answer.refusal()));
         }
         let mut text = answer.body;
         decrypt(&self.key, self.vector, &mut text);

@@ -1,24 +1,18 @@
+use std::io::Read;
 use std::net::{Ipv4Addr, TcpListener};
 
 use super::*;
+use crate::values::made_up as values;
+use crate::Refusal;
 
 const NONCE: [u8; 16] = *b"0123456789abcdef";
 const ACCOUNT: AccountId = AccountId(0x0123_4567_89ab_cdef);
 const FIELDS: &str = "AP-Ssid: 001122\r\nPS5-Mac: 0a0b0c0d0e0f\r\nPS5-RegistKey: 3161326233633464\r\n\
     PS5-Nickname: Den: TV\r\nRP-KeyType: 2\r\nRP-Key: f0e1d2c3b4a5968778695a4b3c2d1e0f\r\n";
 
-fn values() -> Values {
-    Values {
-        sign_in: None,
-        client_type: "test-client".into(),
-        vector_key: [7; 16],
-        register_key: std::array::from_fn(|i| (i * 31 % 251) as u8),
-        register_nonce: std::array::from_fn(|i| (i * 17 % 241) as u8),
-    }
-}
-
 fn answer(status: u16, reason: Option<u32>, body: Vec<u8>) -> Answer {
-    Answer { status, reason, body }
+    let headers = reason.map(|r| ("rp-application-reason".to_owned(), format!("{r:08x}")));
+    Answer { status, headers: headers.into_iter().collect(), body, rest: Vec::new() }
 }
 
 struct Received {
@@ -135,28 +129,6 @@ fn refuses_broken_answers() {
     for (reason, expected) in [(0x8010_8b02, Refusal::WrongAccount), (0x8010_8b10, Refusal::Busy)] {
         let result = exchange.answer(answer(403, Some(reason), Vec::new()));
         assert!(matches!(result, Err(Error::Refused(r)) if r == expected));
-    }
-}
-
-#[test]
-fn reads_answers_that_arrive_in_parts() {
-    struct Slow(Vec<u8>);
-    impl Read for Slow {
-        fn read(&mut self, to: &mut [u8]) -> std::io::Result<usize> {
-            if self.0.is_empty() {
-                return Ok(0);
-            }
-            to[0] = self.0.remove(0);
-            Ok(1)
-        }
-    }
-    let text = b"HTTP/1.1 403 Forbidden\r\nRP-Application-Reason:80108b02\r\ncontent-length: 3\r\n\r\nabcdef";
-    let read = read_answer(Slow(text.to_vec())).unwrap();
-    assert_eq!((read.status, read.reason, read.body.as_slice()), (403, Some(0x8010_8b02), &b"abc"[..]));
-    for text in
-        ["", "HTTP/1.1 200 OK\r\n", "HTTP/1.1 200 OK\r\nContent-Length: 9\r\n\r\nabc", "nonsense\r\n\r\n"]
-    {
-        assert!(matches!(read_answer(Slow(text.into())), Err(Error::Answer(_))), "{text:?}");
     }
 }
 

@@ -16,6 +16,14 @@ pub enum Error {
     Code,
     #[error("the PlayStation isn't showing a code: open Settings > System > Remote Play > Link Device")]
     NotLinking,
+    #[error("the PlayStation no longer knows this device: pair again")]
+    NotPaired,
+    #[error("the PlayStation didn't wake up: check Settings > System > Power Saving > Features Available in Rest Mode")]
+    Asleep,
+    #[error("Remote Play is turned off on the PlayStation: open Settings > System > Remote Play")]
+    TurnedOff,
+    #[error("the PlayStation stopped answering")]
+    Silent,
     #[error("{0}")]
     Refused(Refusal),
     #[error("the PlayStation gave an answer Rove doesn't understand: {0}")]
