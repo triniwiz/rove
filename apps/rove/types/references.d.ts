@@ -11,6 +11,7 @@ declare class RTCAudioSessionConfiguration extends NSObject {
 /** From packages/rove-native. */
 declare class RoveBridge extends NSObject {
   static pointerCaptured: boolean;
+  static typing: boolean;
   static readonly pointerButtons: number;
   static takePointerMovement(): CGPoint;
 }

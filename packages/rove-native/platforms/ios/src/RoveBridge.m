@@ -19,8 +19,17 @@ static void RoveDone(void *context, const char *text) {
 }
 
 static BOOL pointerCaptured = NO;
+static BOOL typing = NO;
 
 @implementation RoveBridge
+
++ (BOOL)typing {
+  return typing;
+}
+
++ (void)setTyping:(BOOL)value {
+  typing = value;
+}
 
 + (NSString *)answer:(NSString *)request {
   char *text = rove_call(request.UTF8String);
@@ -111,7 +120,12 @@ static void *RoveMacFunction(const char *name) {
 @end
 
 #if TARGET_OS_MACCATALYST
-static void RoveEndPresses(__unused id window, __unused SEL command, __unused NSSet *presses, __unused UIEvent *event) {}
+static void RoveEndPresses(UIWindow *window, SEL command, NSSet *presses, UIEvent *event) {
+  if (RoveBridge.typing) {
+    struct objc_super above = {window, class_getSuperclass(UIWindow.class)};
+    ((void (*)(struct objc_super *, SEL, NSSet *, UIEvent *))objc_msgSendSuper)(&above, command, presses, event);
+  }
+}
 
 /// Macs beep for keys that nothing takes, and the keyboard is polled. Windows get them last.
 __attribute__((constructor)) static void RoveSilenceKeys(void) {

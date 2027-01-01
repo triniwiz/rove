@@ -1,9 +1,14 @@
 <script lang="ts" setup>
+import { onUnmounted } from 'nativescript-vue';
+import { setTyping } from '../lib/keyboard';
 import Spinner from './Spinner.vue';
 
 const props = defineProps<{ page: string; redirect: string; working: boolean }>();
 const emit = defineEmits<{ landed: [address: string]; cancel: [] }>();
 let caught = false;
+
+setTyping(true);
+onUnmounted(() => setTyping(false));
 
 function watchPage({ url }: { url?: string }) {
   if (!caught && url?.startsWith(props.redirect)) {

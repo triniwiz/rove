@@ -14,6 +14,7 @@ NS_ASSUME_NONNULL_BEGIN
 /// Hides the pointer and keeps it in place, so that the mouse can turn a camera. Only on a Mac. It ends
 /// by itself when another app comes to the front.
 @property(class, nonatomic) BOOL pointerCaptured;
+@property(class, nonatomic) BOOL typing;
 
 /// How far the mouse was moved since the last call.
 + (CGPoint)takePointerMovement;

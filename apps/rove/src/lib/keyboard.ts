@@ -114,6 +114,9 @@ let waiting = false;
 export function setTyping(value: boolean) {
   waiting ||= typing && !value;
   typing = value;
+  if (__APPLE__) {
+    RoveBridge.typing = value;
+  }
 }
 
 function systemKeys(): ((code: number) => boolean) | null {
