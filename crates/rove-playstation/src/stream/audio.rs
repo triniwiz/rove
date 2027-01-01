@@ -1,6 +1,7 @@
 use super::video::extend;
 
 const LONGEST_GAP: u64 = 50;
+const HAPTICS: u8 = 2;
 
 #[derive(Debug, PartialEq, Eq)]
 pub struct Sound {
@@ -10,6 +11,7 @@ pub struct Sound {
 }
 
 pub struct Layout {
+    pub haptics: bool,
     frame: u16,
     size: usize,
     sources: usize,
@@ -20,10 +22,11 @@ pub struct Layout {
 impl Layout {
     pub fn read(packet: &[u8]) -> Option<Self> {
         let marker = if packet.first()? & 0x10 == 0 { 19 } else { 22 };
-        if packet.len() <= marker + 1 || packet[marker] == 2 {
+        if packet.len() <= marker + 1 {
             return None;
         }
         let layout = Self {
+            haptics: packet[marker] == HAPTICS,
             frame: u16::from_be_bytes([packet[3], packet[4]]),
             size: usize::from(packet[7]),
             older: usize::from(packet[8] >> 4),
@@ -90,7 +93,7 @@ mod tests {
     use crate::stream::keys::{tests::directions, Incoming};
 
     fn packet(frame: u16) -> (Layout, Vec<u8>) {
-        let layout = Layout { frame, size: 1, sources: 1, older: 2, start: 20 };
+        let layout = Layout { haptics: false, frame, size: 1, sources: 1, older: 2, start: 20 };
         (layout, vec![frame as u8, frame.wrapping_sub(2) as u8, frame.wrapping_sub(1) as u8])
     }
 
@@ -136,9 +139,19 @@ mod tests {
     }
 
     #[test]
-    fn ignores_haptics_and_broken_packets() {
-        let haptics = hex::decode("0300280009000008010521fe57ba0000204000027c2f843ecba894cb").unwrap();
-        assert!(Layout::read(&haptics).is_none());
+    fn tells_haptics_from_sound() {
+        let mut packet = hex::decode("0300280009000008010521fe57ba0000204000027c2f843ecba894cb").unwrap();
+        let mut incoming = Incoming::new(directions().1);
+        let position = incoming.check(&mut packet).unwrap();
+        let layout = Layout::read(&packet).unwrap();
+        assert!(layout.haptics);
+        let payload = layout.payload(&mut packet);
+        incoming.apply(position, payload);
+        assert_eq!(hex::encode(payload), "0100ffff0200feff");
+    }
+
+    #[test]
+    fn ignores_broken_packets() {
         let mut sound =
             hex::decode("0301f4000300020421051916ab980000200000005b0705929f2bad406b80b395").unwrap();
         sound.pop();

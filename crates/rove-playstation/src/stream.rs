@@ -1,5 +1,6 @@
 mod audio;
 mod fec;
+mod haptics;
 mod keys;
 mod launch;
 mod link;
@@ -20,6 +21,7 @@ use rove_core::{
 pub(crate) use keys::random;
 
 use audio::{Layout, Sounds};
+use haptics::Haptics;
 use keys::Agreement;
 use link::{Link, Outbox, Received};
 use proto::{Fields, Message};
@@ -55,7 +57,7 @@ const STREAM_INFO_ACK: u64 = 14;
 const QUALITY: u64 = 16;
 const CONTROLLER: u64 = 21;
 const KEYFRAME: u64 = 25;
-const DUALSHOCK_4: u64 = 2;
+const DUALSENSE: u64 = 6;
 const RUMBLE: u8 = 7;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -187,6 +189,7 @@ fn play(
     let _closing = Closing(session.controls());
     sink.on_event(StreamEvent::State(SessionState::Connecting));
     let id = wait_until_ready(&mut session, config)?;
+    session.controls().dualsense()?;
     shared.running()?;
     let keys = session.keys();
     *shared.controls.lock().unwrap_or_else(PoisonError::into_inner) = Some(session.controls());
@@ -324,7 +327,7 @@ impl Stream {
     }
 
     fn run(mut self, config: &Config, shared: &Shared, sink: &mut dyn EventSink) -> Result<EndReason> {
-        let controller = Message::default().number(2, 1).number(3, DUALSHOCK_4);
+        let controller = Message::default().number(2, 1).number(3, DUALSENSE);
         self.outbox.lock().message(1, Message::of(CONTROLLER).message(22, controller));
         *shared.outbox.lock().unwrap_or_else(PoisonError::into_inner) = Some(self.outbox.clone());
         sink.on_event(StreamEvent::State(SessionState::Streaming));
@@ -343,7 +346,8 @@ impl Stream {
     fn pump(&mut self, config: &Config, shared: &Shared, sink: &mut dyn EventSink) -> Result<EndReason> {
         let start = Instant::now();
         let mut picture = Picture::new(config, start);
-        let mut sounds = Sounds::default();
+        let (mut sounds, mut vibrations) = (Sounds::default(), Sounds::default());
+        let mut haptics = Haptics::default();
         let (mut video_count, mut audio_count) = (Count::default(), Count::default());
         let (mut heartbeat, mut congestion, mut stats, mut heard) = (start, start, start, start);
         let mut round_trip_ms = None;
@@ -370,12 +374,20 @@ impl Stream {
                     if let Some(layout) = Layout::read(&packet) {
                         let payload = layout.payload(&mut packet);
                         self.link.open_media(position, payload);
-                        for sound in sounds.add(&layout, payload) {
-                            sink.on_event(StreamEvent::Audio(AudioPacket {
-                                data: sound.data.into(),
-                                timestamp_us: sound.number * SOUND_US,
-                                contiguous: sound.contiguous,
-                            }));
+                        if layout.haptics {
+                            for part in vibrations.add(&layout, payload) {
+                                if let Some(rumble) = haptics.add(now, &part.data) {
+                                    sink.on_event(StreamEvent::Rumble(rumble));
+                                }
+                            }
+                        } else {
+                            for sound in sounds.add(&layout, payload) {
+                                sink.on_event(StreamEvent::Audio(AudioPacket {
+                                    data: sound.data.into(),
+                                    timestamp_us: sound.number * SOUND_US,
+                                    contiguous: sound.contiguous,
+                                }));
+                            }
                         }
                     }
                 }

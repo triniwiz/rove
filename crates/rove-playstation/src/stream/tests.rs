@@ -189,7 +189,7 @@ impl App {
 fn streams_from_a_console() {
     let app = app(console(true, |mut console| {
         let pad = console.message_of(CONTROLLER);
-        assert_eq!(pad, [0x08, 0x15, 0xb2, 0x01, 0x04, 0x10, 0x01, 0x18, 0x02]);
+        assert_eq!(pad, [0x08, 0x15, 0xb2, 0x01, 0x04, 0x10, 0x01, 0x18, 0x06]);
         console.media(media(2, 0, 1, 0), &[b"\0\0", KEYFRAME_DATA].concat());
         console.media(media(3, 0, 1, 0x0000_0401), b"opus");
         console.data(7, &[0, 255, 0]);

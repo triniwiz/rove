@@ -21,6 +21,8 @@ const LONGEST_MESSAGE: usize = 64 * 1024;
 const DEVICE: [u8; 10] = [0x00, 0x18, 0, 0, 0, 0x07, 0x00, 0x40, 0x00, 0x80];
 
 const DISPLAY: u16 = 0x01;
+const DUALSENSE: u16 = 0x11;
+const DUALSENSE_FEATURES: u16 = 0x13;
 const PIN_WANTED: u16 = 0x04;
 const PIN_RESULT: u16 = 0x05;
 const HOME: u16 = 0x14;
@@ -29,6 +31,9 @@ const REST: u16 = 0x50;
 const HEARTBEAT: u16 = 0xfe;
 const HEARTBEAT_REPLY: u16 = 0x1fe;
 const PIN: u16 = 0x8004;
+
+const DUALSENSE_DETAILS: [u8; 16] =
+    [0xa0, 0xab, 0x51, 0xbd, 0xd1, 0x7e, 0, 0, 0xff, 0xff, 0xff, 0xff, 0xff, 0, 0, 0];
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Event {
@@ -143,6 +148,11 @@ impl Controls {
         let mut payload = [0; 16];
         payload[1] = 0xff;
         self.send(HOME, &payload)
+    }
+
+    pub(crate) fn dualsense(&self) -> Result<()> {
+        self.send(DUALSENSE_FEATURES, &[0, 0x40, 0])?;
+        self.send(DUALSENSE, &DUALSENSE_DETAILS)
     }
 
     pub fn rest(&self) -> Result<()> {
