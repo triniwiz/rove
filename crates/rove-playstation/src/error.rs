@@ -1,0 +1,62 @@
+use std::fmt;
+
+pub type Result<T> = std::result::Result<T, Error>;
+
+#[derive(Debug, thiserror::Error)]
+pub enum Error {
+    #[error("the PlayStation values couldn't be read: {0}")]
+    Values(String),
+    #[error("an account ID is a number, or 12 characters ending in =")]
+    AccountId,
+    #[error("the code has 8 digits")]
+    Code,
+    #[error("the PlayStation isn't showing a code: open Settings > System > Remote Play > Link Device")]
+    NotLinking,
+    #[error("{0}")]
+    Refused(Refusal),
+    #[error("the PlayStation gave an answer Rove doesn't understand: {0}")]
+    Answer(&'static str),
+    #[error("network: {0}")]
+    Network(#[from] std::io::Error),
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Refusal {
+    WrongCode,
+    WrongAccount,
+    Busy,
+    Crashed,
+    Version,
+    Other { status: u16, reason: Option<u32> },
+}
+
+impl Refusal {
+    pub(crate) fn new(status: u16, reason: Option<u32>) -> Self {
+        match reason {
+            Some(0x8010_8b09) => Refusal::WrongCode,
+            Some(0x8010_8b02) => Refusal::WrongAccount,
+            Some(0x8010_8b10) => Refusal::Busy,
+            Some(0x8010_8b15) => Refusal::Crashed,
+            Some(0x8010_8b11) => Refusal::Version,
+            _ => Refusal::Other { status, reason },
+        }
+    }
+}
+
+impl fmt::Display for Refusal {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(match self {
+            Refusal::WrongCode => "the code is wrong or no longer valid",
+            Refusal::WrongAccount => "this account isn't signed in on the PlayStation",
+            Refusal::Busy => "another device is using Remote Play",
+            Refusal::Crashed => "Remote Play stopped working on the PlayStation: restart it",
+            Refusal::Version => "the PlayStation wants another version of Remote Play",
+            Refusal::Other { status, reason: None } => {
+                return write!(f, "the PlayStation refused (status {status})")
+            }
+            Refusal::Other { status, reason: Some(reason) } => {
+                return write!(f, "the PlayStation refused (status {status}, reason {reason:08x})")
+            }
+        })
+    }
+}

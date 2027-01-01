@@ -1833,9 +1833,16 @@ dependencies = [
 name = "rove-playstation"
 version = "0.1.0"
 dependencies = [
+ "aes",
+ "base64",
+ "getrandom 0.4.4",
+ "hmac",
  "if-addrs",
  "log",
  "serde",
+ "serde_json",
+ "sha2",
+ "thiserror 2.0.27",
 ]
 
 [[package]]

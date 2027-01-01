@@ -11,6 +11,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use rove_core::{EndReason, Session, StreamEvent};
+use rove_playstation::{pairing::Pairing, Values};
 use rove_xbox::api::Client;
 use rove_xbox::auth::{Auth, Poll, Tokens};
 use rove_xbox::games::{Endpoints, Remote};
@@ -30,6 +31,8 @@ const USAGE: &str = "usage:
   rove xbox off <id>                   turn a console off
   rove xbox stream <id> [file.h264]    show the stream in ffplay, or save the video
   rove playstation consoles            find the PlayStations on this network
+  rove playstation pair <account id> <code> [address]
+                                       pair with the PlayStation that shows the code
 
 Set RUST_LOG=debug for details.";
 
@@ -49,6 +52,8 @@ fn main() -> ExitCode {
         ["xbox", "stream", id] => stream(id, None),
         ["xbox", "stream", id, file] => stream(id, Some(file)),
         ["playstation", "consoles"] => playstations(),
+        ["playstation", "pair", account, code] => pair(account, code, None),
+        ["playstation", "pair", account, code, address] => pair(account, code, Some(address)),
         _ => {
             eprintln!("{USAGE}");
             return ExitCode::from(2);
@@ -74,14 +79,45 @@ fn playstations() -> Result<()> {
     Ok(())
 }
 
+fn pair(account: &str, code: &str, address: Option<&str>) -> Result<()> {
+    let (account, code) = (account.parse()?, code.parse()?);
+    let values = Values::read(&config_path("playstation-values.json")?)?;
+    let address = match address {
+        Some(address) => address.parse()?,
+        None => match rove_playstation::discovery::find(Duration::from_secs(3))?.as_slice() {
+            [console] => console.address,
+            [] => return Err("no PlayStation answered".into()),
+            _ => return Err("more than one PlayStation answered: give the address of one".into()),
+        },
+    };
+    let new = rove_playstation::pairing::pair(address, account, code, &values)?;
+    let path = config_path("playstation-consoles.json")?;
+    let mut all: Vec<Pairing> = match fs::read(&path) {
+        Ok(text) => serde_json::from_slice(&text)?,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Vec::new(),
+        Err(e) => return Err(e.into()),
+    };
+    println!("Paired with {}", new.name);
+    all.retain(|pairing| pairing.id != new.id);
+    all.push(new);
+    save_private(path, &serde_json::to_vec(&all)?)
+}
+
 fn token_path() -> Result<PathBuf> {
+    config_path("xbox-account.json")
+}
+
+fn config_path(name: &str) -> Result<PathBuf> {
     let home =
         std::env::var_os("HOME").or_else(|| std::env::var_os("USERPROFILE")).ok_or("no home directory")?;
-    Ok(PathBuf::from(home).join(".config/rove/xbox-account.json"))
+    Ok(PathBuf::from(home).join(".config/rove").join(name))
 }
 
 fn save(tokens: &Tokens) -> Result<()> {
-    let path = token_path()?;
+    save_private(token_path()?, &serde_json::to_vec(tokens)?)
+}
+
+fn save_private(path: PathBuf, data: &[u8]) -> Result<()> {
     fs::create_dir_all(path.parent().unwrap())?;
     let new = path.with_extension("new");
     fs::remove_file(&new).ok();
@@ -89,7 +125,7 @@ fn save(tokens: &Tokens) -> Result<()> {
     options.write(true).create_new(true);
     #[cfg(unix)]
     std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
-    options.open(&new)?.write_all(&serde_json::to_vec(tokens)?)?;
+    options.open(&new)?.write_all(data)?;
     Ok(fs::rename(new, path)?)
 }
 
