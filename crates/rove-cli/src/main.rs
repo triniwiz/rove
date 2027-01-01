@@ -8,6 +8,7 @@ use std::process::{Command, ExitCode, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::channel;
 use std::sync::Arc;
+use std::time::Duration;
 
 use rove_core::{EndReason, Session, StreamEvent};
 use rove_xbox::api::Client;
@@ -28,6 +29,7 @@ const USAGE: &str = "usage:
   rove xbox type <id> <text>           fill in the text box that is open on a console
   rove xbox off <id>                   turn a console off
   rove xbox stream <id> [file.h264]    show the stream in ffplay, or save the video
+  rove playstation consoles            find the PlayStations on this network
 
 Set RUST_LOG=debug for details.";
 
@@ -46,6 +48,7 @@ fn main() -> ExitCode {
         ["xbox", "off", id] => remote().and_then(|r| Ok(r.turn_off(id)?)),
         ["xbox", "stream", id] => stream(id, None),
         ["xbox", "stream", id, file] => stream(id, Some(file)),
+        ["playstation", "consoles"] => playstations(),
         _ => {
             eprintln!("{USAGE}");
             return ExitCode::from(2);
@@ -58,6 +61,17 @@ fn main() -> ExitCode {
             ExitCode::FAILURE
         }
     }
+}
+
+fn playstations() -> Result<()> {
+    let consoles = rove_playstation::discovery::find(Duration::from_secs(3))?;
+    if consoles.is_empty() {
+        println!("No PlayStation answered. It has to be on, or in rest mode and connected to the internet.");
+    }
+    for c in consoles {
+        println!("{}  {:?}  {:?}  {}  {}", c.id, c.model, c.power, c.address, c.name);
+    }
+    Ok(())
 }
 
 fn token_path() -> Result<PathBuf> {
@@ -88,7 +102,7 @@ fn login() -> Result<()> {
         std::thread::sleep(interval);
         match auth.poll(&code)? {
             Poll::Pending => {}
-            Poll::SlowDown => interval += std::time::Duration::from_secs(5),
+            Poll::SlowDown => interval += Duration::from_secs(5),
             Poll::SignedIn(tokens) => {
                 save(&tokens)?;
                 println!("Signed in.");

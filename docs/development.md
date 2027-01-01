@@ -10,6 +10,7 @@ The app is NativeScript (Vue and MasonKit). The protocols are written in Rust.
 | `packages/rove-native/` | The NativeScript plugin that loads the Rust core. |
 | `crates/rove-core/` | Types and the `Session` trait that every backend shares. |
 | `crates/rove-xbox/` | Xbox: sign-in, consoles, signalling, and the data channel protocol. |
+| `crates/rove-playstation/` | PlayStation: finding consoles on the network. |
 | `crates/rove-bridge/` | The core as the app sees it: `call` and `request`, which pass JSON. |
 | `crates/rove-napi/` | The bridge as `rove.node`, for Windows, Linux, Xbox and HarmonyOS. |
 | `crates/rove-cli/` | `rove`, for trying a backend without the app. |

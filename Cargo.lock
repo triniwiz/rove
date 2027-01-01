@@ -1809,6 +1809,7 @@ dependencies = [
  "env_logger",
  "log",
  "rove-core",
+ "rove-playstation",
  "rove-xbox",
  "serde_json",
 ]
@@ -1826,6 +1827,15 @@ dependencies = [
  "napi-build",
  "napi-derive",
  "rove-bridge",
+]
+
+[[package]]
+name = "rove-playstation"
+version = "0.1.0"
+dependencies = [
+ "if-addrs",
+ "log",
+ "serde",
 ]
 
 [[package]]

@@ -11,6 +11,7 @@ publish = false
 
 [workspace.dependencies]
 rove-core = { path = "crates/rove-core" }
+rove-playstation = { path = "crates/rove-playstation" }
 rove-xbox = { path = "crates/rove-xbox" }
 log = "0.4"
 serde = { version = "1", features = ["derive"] }

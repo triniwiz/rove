@@ -12,6 +12,7 @@ path = "src/main.rs"
 
 [dependencies]
 rove-core.workspace = true
+rove-playstation.workspace = true
 rove-xbox.workspace = true
 ctrlc = { version = "3", features = ["termination"] }
 env_logger = "0.11"
