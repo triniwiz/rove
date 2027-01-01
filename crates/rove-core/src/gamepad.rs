@@ -23,6 +23,7 @@ impl Buttons {
     pub const VIEW: Self = Self(1 << 13);
     /// Xbox, PS.
     pub const HOME: Self = Self(1 << 14);
+    pub const TOUCHPAD: Self = Self(1 << 15);
 
     pub const fn contains(self, other: Self) -> bool {
         self.0 & other.0 == other.0

@@ -7,6 +7,7 @@ use crate::{Error, Result};
 
 const LONGEST: Duration = Duration::from_secs(40);
 const ROUND: Duration = Duration::from_secs(1);
+const PAUSE: Duration = Duration::from_millis(250);
 
 pub fn wake(address: IpAddr, pairing: &Pairing) -> Result<Console> {
     wake_at((address, Model::Ps5.discovery_port()).into(), pairing, LONGEST)
@@ -16,6 +17,7 @@ pub fn wake_at(console: SocketAddr, pairing: &Pairing, longest: Duration) -> Res
     let request = request(pairing)?;
     let socket = UdpSocket::bind((Ipv4Addr::UNSPECIFIED, 0))?;
     let until = Instant::now() + longest;
+    let mut asked = None;
     loop {
         let found = ask(Ipv4Addr::UNSPECIFIED, &[console], ROUND)?;
         if let Some(console) = found.into_iter().find(|c| c.id == pairing.id && c.power == Power::On) {
@@ -24,6 +26,11 @@ pub fn wake_at(console: SocketAddr, pairing: &Pairing, longest: Duration) -> Res
         if Instant::now() >= until {
             return Err(Error::Asleep);
         }
+        if asked.is_some_and(|asked: Instant| asked.elapsed() < ROUND) {
+            std::thread::sleep(PAUSE);
+            continue;
+        }
+        asked = Some(Instant::now());
         if let Err(e) = socket.send_to(request.as_bytes(), console) {
             log::debug!("waking {console}: {e}");
         }

@@ -151,6 +151,9 @@ pub fn ask(from: Ipv4Addr, targets: &[SocketAddr], wait: Duration) -> io::Result
                 Ok((length, sender)) => {
                     if let Some(console) = Console::parse(&answer[..length], sender.ip()) {
                         found.insert(console.id.clone(), console);
+                        if targets.iter().all(|t| found.values().any(|c| c.address == t.ip())) {
+                            return Ok(found.into_values().collect());
+                        }
                     }
                 }
                 Err(e) if matches!(e.kind(), ErrorKind::WouldBlock | ErrorKind::TimedOut) => break,

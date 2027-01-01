@@ -22,6 +22,12 @@ pub enum Error {
     Asleep,
     #[error("Remote Play is turned off on the PlayStation: open Settings > System > Remote Play")]
     TurnedOff,
+    #[error("{}", if *wrong { "that PIN is wrong" } else { "the account on the PlayStation has a PIN" })]
+    PinWanted { wrong: bool },
+    #[error("the PlayStation can't stream this way: {0}")]
+    NotAccepted(String),
+    #[error("stopped")]
+    Stopped,
     #[error("the PlayStation stopped answering")]
     Silent,
     #[error("{0}")]

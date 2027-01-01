@@ -90,7 +90,7 @@ fn console(play: impl FnOnce(Console) + Send + 'static) -> SocketAddr {
 }
 
 fn open(address: SocketAddr) -> Result<Session> {
-    Session::open_at(address, &pairing(), Codec::H265, &made_up())
+    Session::open_at(address, &pairing(), VideoCodec::H265, &made_up())
 }
 
 fn sent_id() -> Vec<u8> {

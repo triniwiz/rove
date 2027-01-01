@@ -5,9 +5,12 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use base64::prelude::{Engine, BASE64_STANDARD};
 
+use rove_core::VideoCodec;
+
 use crate::answer::{read_answer, Answer};
 use crate::crypto::{decrypt, encrypt, initial_vector, Key};
 use crate::pairing::Pairing;
+use crate::stream::random;
 use crate::{hex, Error, Refusal, Result, Values};
 
 const PORT: u16 = 9295;
@@ -27,13 +30,6 @@ const HEARTBEAT: u16 = 0xfe;
 const HEARTBEAT_REPLY: u16 = 0x1fe;
 const PIN: u16 = 0x8004;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Codec {
-    H264 = 1,
-    H265 = 2,
-    H265Hdr = 3,
-}
-
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Event {
     Ready(String),
@@ -44,7 +40,7 @@ pub enum Event {
 #[derive(Clone)]
 pub(crate) struct Keys {
     vector_key: Key,
-    pub(crate) nonce: [u8; 16],
+    nonce: [u8; 16],
     pub(crate) key: Key,
 }
 
@@ -61,6 +57,12 @@ impl Keys {
                 pairing.secret[i].wrapping_add(24 + i as u8) ^ nonce[i] ^ values.session_key[key_row + i]
             }),
         }
+    }
+}
+
+impl Keys {
+    pub(crate) fn first_vector(&self) -> [u8; 16] {
+        initial_vector(&self.vector_key, &self.nonce, 0)
     }
 }
 
@@ -170,11 +172,16 @@ pub struct Session {
 }
 
 impl Session {
-    pub fn open(address: IpAddr, pairing: &Pairing, codec: Codec, values: &Values) -> Result<Self> {
+    pub fn open(address: IpAddr, pairing: &Pairing, codec: VideoCodec, values: &Values) -> Result<Self> {
         Self::open_at((address, PORT).into(), pairing, codec, values)
     }
 
-    pub fn open_at(console: SocketAddr, pairing: &Pairing, codec: Codec, values: &Values) -> Result<Self> {
+    pub fn open_at(
+        console: SocketAddr,
+        pairing: &Pairing,
+        codec: VideoCodec,
+        values: &Values,
+    ) -> Result<Self> {
         let mut stream = connect(console)?;
         write!(
             stream,
@@ -191,7 +198,7 @@ impl Session {
         let keys = Keys::new(values, pairing, nonce);
         let mut device = [0; 32];
         device[..10].copy_from_slice(&DEVICE);
-        getrandom::fill(&mut device[10..26]).map_err(random)?;
+        random(&mut device[10..26])?;
         let mut outgoing = Direction::new(&keys);
         let request = control_request(console, pairing, codec, &device, &mut outgoing);
         let mut stream = connect(console)?;
@@ -212,6 +219,10 @@ impl Session {
             asking: false,
             until: Instant::now() + STARTING,
         })
+    }
+
+    pub(crate) fn keys(&self) -> Keys {
+        self.incoming.keys.clone()
     }
 
     pub fn controls(&self) -> Controls {
@@ -309,7 +320,7 @@ fn accepted(answer: Answer) -> Result<Answer> {
 fn control_request(
     console: SocketAddr,
     pairing: &Pairing,
-    codec: Codec,
+    codec: VideoCodec,
     device: &[u8; 32],
     outgoing: &mut Direction,
 ) -> String {
@@ -318,7 +329,11 @@ fn control_request(
     let device = sealed(device);
     let system = sealed(b"Win10.0.0\0");
     let bitrate = sealed(&[0; 4]);
-    let codec = sealed(&(codec as u32).to_le_bytes());
+    let codec: u32 = match codec {
+        VideoCodec::H264 => 1,
+        VideoCodec::H265 => 2,
+    };
+    let codec = sealed(&codec.to_le_bytes());
     format!(
         "GET /sie/ps5/rp/sess/ctrl HTTP/1.1\r\nHost: {console}\r\nUser-Agent: remoteplay Windows\r\n\
          Connection: keep-alive\r\nContent-Length: 0\r\nRP-Auth: {registration}\r\nRP-Version: 1.0\r\n\
@@ -334,13 +349,9 @@ fn session_id(payload: &[u8]) -> Result<String> {
         }
     }
     let mut own = [0; 48];
-    getrandom::fill(&mut own).map_err(random)?;
+    random(&mut own)?;
     let now = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_secs();
     Ok(format!("{now}{}", BASE64_STANDARD.encode(own)))
-}
-
-fn random(error: getrandom::Error) -> std::io::Error {
-    std::io::Error::other(error.to_string())
 }
 
 #[cfg(test)]

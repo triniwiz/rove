@@ -6,6 +6,7 @@ mod error;
 mod hex;
 pub mod pairing;
 pub mod session;
+pub mod stream;
 mod values;
 pub mod wake;
 

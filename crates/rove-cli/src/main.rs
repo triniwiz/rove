@@ -14,7 +14,7 @@ use rove_core::{EndReason, Session, StreamEvent};
 use rove_playstation::account::SignIn;
 use rove_playstation::discovery::{Console, Power};
 use rove_playstation::pairing::Pairing;
-use rove_playstation::session::{self, Codec, Event};
+use rove_playstation::stream::{Config, PlayStationSession};
 use rove_playstation::Values;
 use rove_xbox::api::Client;
 use rove_xbox::auth::{Auth, Poll, Tokens};
@@ -39,7 +39,7 @@ const USAGE: &str = "usage:
   rove playstation pair <code> [address]
                                        pair with the PlayStation that shows the code
   rove playstation wake                wake the paired PlayStation
-  rove playstation check [seconds]     open a session, keep it for a while and close it
+  rove playstation stream [file.h264]  show the stream in ffplay, or save the video
 
 Set RUST_LOG=debug for details.";
 
@@ -63,8 +63,8 @@ fn main() -> ExitCode {
         ["playstation", "pair", code] => pair(code, None),
         ["playstation", "pair", code, address] => pair(code, Some(address)),
         ["playstation", "wake"] => playstation_wake().map(|_| ()),
-        ["playstation", "check"] => playstation_check(20),
-        ["playstation", "check", seconds] => seconds.parse().map_err(Into::into).and_then(playstation_check),
+        ["playstation", "stream"] => playstation_stream(None),
+        ["playstation", "stream", file] => playstation_stream(Some(file)),
         _ => {
             eprintln!("{USAGE}");
             return ExitCode::from(2);
@@ -155,39 +155,12 @@ fn playstation_wake() -> Result<(Console, Pairing)> {
     Ok((console, pairing))
 }
 
-fn playstation_check(seconds: u64) -> Result<()> {
+fn playstation_stream(file: Option<&str>) -> Result<()> {
     let values = playstation_values()?;
     let (console, pairing) = playstation_wake()?;
-    let mut session = session::Session::open(console.address, &pairing, Codec::H264, &values)?;
-    println!("Connected");
-    let controls = session.controls();
-    while let Some(event) = session.next_event()? {
-        match event {
-            Event::Ready(_) => {
-                println!("The session is ready. Closing it in {seconds} seconds");
-                let controls = controls.clone();
-                std::thread::spawn(move || {
-                    std::thread::sleep(Duration::from_secs(seconds));
-                    controls.close();
-                });
-            }
-            Event::PinWanted { wrong } => {
-                println!("{}", if wrong { "Wrong PIN. Try again:" } else { "The account's PIN:" });
-                let controls = controls.clone();
-                std::thread::spawn(move || {
-                    let mut pin = String::new();
-                    if std::io::stdin().read_line(&mut pin).is_ok() {
-                        if let Err(e) = controls.answer_pin(pin.trim()) {
-                            eprintln!("error: {e}");
-                        }
-                    }
-                });
-            }
-            Event::Hidden(hidden) => println!("Picture {}", if hidden { "hidden" } else { "shown" }),
-        }
-    }
-    println!("Closed");
-    Ok(())
+    show(file, |sink| {
+        Ok(PlayStationSession::start(console.address, pairing, values, Config::default(), sink)?)
+    })
 }
 
 fn token_path() -> Result<PathBuf> {
@@ -288,6 +261,21 @@ fn consoles() -> Result<()> {
 
 fn stream(id: &str, file: Option<&str>) -> Result<()> {
     let (auth, tokens, client) = sign_in()?;
+    show(file, |sink| {
+        Ok(XboxSession::start(
+            client,
+            id.to_owned(),
+            StreamConfig::default(),
+            Box::new(move || auth.console_transfer_token(&tokens)),
+            sink,
+        )?)
+    })
+}
+
+fn show<S: Session + 'static>(
+    file: Option<&str>,
+    start: impl FnOnce(Box<dyn FnMut(StreamEvent) + Send>) -> Result<S>,
+) -> Result<()> {
     let mut player = None;
     let mut out: Box<dyn Write> = match file {
         Some(file) => Box::new(fs::File::create(file)?),
@@ -304,15 +292,9 @@ fn stream(id: &str, file: Option<&str>) -> Result<()> {
         }
     };
     let (tx, events) = channel();
-    let session = Arc::new(XboxSession::start(
-        client,
-        id.to_owned(),
-        StreamConfig::default(),
-        Box::new(move || auth.console_transfer_token(&tokens)),
-        move |event| {
-            tx.send(event).ok();
-        },
-    )?);
+    let session = Arc::new(start(Box::new(move |event| {
+        tx.send(event).ok();
+    }))?);
     // Stopping only asks. The loop below runs until the session has ended, because the console
     // stays reserved if we exit before telling it. A second Ctrl-C doesn't wait.
     let interrupted = AtomicBool::new(false);
