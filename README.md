@@ -27,7 +27,8 @@ Rove runs on iOS, Android, macOS, Windows, Linux and HarmonyOS.
 | Play from | |
 | --- | --- |
 | Xbox | Works. Cloud gaming doesn't yet. |
-| PC, PlayStation, Switch | Planned |
+| PlayStation 5 | In progress. The code is here, but it doesn't work from a download yet. |
+| PC, Switch | Planned |
 
 ## Get started
 
@@ -67,7 +68,8 @@ If macOS 26 keeps the Xbox button for itself, add Rove under **System Settings >
 ## Good to know
 
 Rove uses the same service as xbox.com's own player. Microsoft doesn't offer it to other apps, so it could stop working
-at any time. Rove isn't affiliated with or endorsed by Microsoft. Xbox is a trademark of Microsoft.
+at any time. Rove isn't affiliated with or endorsed by Microsoft or Sony. Xbox is a trademark of Microsoft, and PlayStation is a
+trademark of Sony Interactive Entertainment.
 
 ## License
 
