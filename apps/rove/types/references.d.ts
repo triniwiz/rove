@@ -47,6 +47,7 @@ declare function g_dbus_connection_call_sync(
 ): any;
 declare function g_variant_parse(type: null, text: string, limit: null, end: null, error: null): any;
 declare function g_variant_unref(value: any): void;
+declare function webkit_web_view_new(): any;
 declare function g_object_unref(object: any): void;
 declare function g_get_user_runtime_dir(): string;
 declare function g_mkdir_with_parents(folder: string, mode: number): number;

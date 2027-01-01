@@ -1,7 +1,5 @@
 import { File, path } from '@nativescript/core';
 
-export const catchesRedirects = __LINUX__;
-
 const SUPPORTS_URIS = 2;
 const LOOK_AGAIN_MS = 300;
 

@@ -3,9 +3,10 @@ import { onUnmounted, ref, watch, $navigateBack } from 'nativescript-vue';
 import { Utils } from '@nativescript/core';
 import { request } from '@rove/native';
 import { describe } from '../lib/account';
+import { showsWebPages } from '../lib/device';
 import { watchNavigation } from '../lib/gamepads';
 import { finishPlayStationOnline } from '../lib/playstation';
-import { catchesRedirects, catchRedirect } from '../lib/redirect';
+import { catchRedirect } from '../lib/redirect';
 import SonyPage from './SonyPage.vue';
 
 const signIn = ref<{ page: string; redirect: string } | null>(null);
@@ -37,7 +38,7 @@ const finish = (address: string) =>
   });
 
 watch(signIn, (started, _, onCleanup) => {
-  if (started && catchesRedirects) {
+  if (started && !showsWebPages) {
     onCleanup(catchRedirect(started.redirect, finish));
     Utils.openUrl(started.page);
   }
@@ -67,7 +68,7 @@ onUnmounted(
             <p class="text-base text-slate-600 dark:text-slate-400">
               Rove isn’t made by Sony, and signs in the way the PlayStation App does. Sony doesn’t officially allow that, so Rove asks its service for as little as it can.
             </p>
-            <template v-if="signIn && catchesRedirects">
+            <template v-if="signIn && !showsWebPages">
               <p class="text-base text-slate-600 dark:text-slate-400">
                 Sign in on the page in your browser. When the browser asks whether to open Rove, allow it.
               </p>
@@ -78,7 +79,7 @@ onUnmounted(
           </section>
         </main>
       </Scroll>
-      <SonyPage v-if="signIn && !catchesRedirects" :page="signIn.page" :redirect="signIn.redirect" :working="working" @landed="finish" @cancel="signIn = null" />
+      <SonyPage v-if="signIn && showsWebPages" :page="signIn.page" :redirect="signIn.redirect" :working="working" @landed="finish" @cancel="signIn = null" />
     </div>
   </Page>
 </template>

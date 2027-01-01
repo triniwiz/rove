@@ -3,6 +3,7 @@ import { computed, onUnmounted, ref, $navigateBack } from 'nativescript-vue';
 import { Utils } from '@nativescript/core';
 import { request, type Console } from '@rove/native';
 import { describe } from '../lib/account';
+import { showsWebPages } from '../lib/device';
 import { watchNavigation } from '../lib/gamepads';
 import { setTyping } from '../lib/keyboard';
 import { finishPlayStationSignIn, pairPlayStation, playStationSignedIn } from '../lib/playstation';
@@ -10,12 +11,11 @@ import ConsoleArt from './ConsoleArt.vue';
 import SonyPage from './SonyPage.vue';
 
 const props = defineProps<{ console: Console }>();
-const hasBrowser = __APPLE__ || __ANDROID__;
 const signIn = ref<{ page: string; redirect: string } | null>(null);
 const text = ref('');
 const working = ref(false);
 const problem = ref('');
-const browsing = computed(() => hasBrowser && !!signIn.value);
+const browsing = computed(() => showsWebPages && !!signIn.value);
 
 async function attempt(work: () => Promise<unknown>) {
   if (working.value) {
@@ -35,7 +35,7 @@ async function attempt(work: () => Promise<unknown>) {
 const startSignIn = () =>
   attempt(async () => {
     const started = await request('startPlayStationSignIn');
-    if (!hasBrowser) {
+    if (!showsWebPages) {
       Utils.openUrl(started.page);
     }
     signIn.value = started;
@@ -94,7 +94,7 @@ onUnmounted(() => {
               <p class="text-base text-slate-600 dark:text-slate-400">
                 Your console only pairs with the account that is signed in on it. Rove keeps the account’s number, and not your password.
               </p>
-              <template v-if="signIn && !hasBrowser">
+              <template v-if="signIn && !showsWebPages">
                 <p class="text-base text-slate-600 dark:text-slate-400">
                   After signing in you end up on an almost empty page. Copy its whole address and paste it here.
                 </p>
