@@ -2,7 +2,7 @@ use std::collections::HashMap;
 use std::net::IpAddr;
 use std::path::Path;
 use std::sync::mpsc::channel;
-use std::sync::{Arc, LazyLock, Mutex, MutexGuard, PoisonError};
+use std::sync::{Arc, LazyLock, Mutex, MutexGuard, OnceLock, PoisonError};
 use std::time::Duration;
 
 use rove_core::{EndReason, GamepadState, Session, SessionState, StreamEvent};
@@ -59,6 +59,7 @@ struct State {
 #[derive(Default)]
 struct Play {
     console: String,
+    address: OnceLock<IpAddr>,
     session: Mutex<Option<PlayStationSession>>,
     relay: Mutex<Option<Relay>>,
     closed: Mutex<bool>,
@@ -112,8 +113,9 @@ pub fn init(dir: &str) -> Value {
 }
 
 pub fn consoles() -> Result<Value> {
-    let found = find(SEARCH).map_err(|e| Failure::new(format!("network: {e}")))?;
     let saved = saved();
+    let known: Vec<IpAddr> = saved.addresses.values().copied().collect();
+    let found = find(SEARCH, &known).map_err(|e| Failure::new(format!("network: {e}")))?;
     let moved: Vec<(String, IpAddr)> = found
         .iter()
         .filter(|console| saved.consoles.iter().any(|pairing| pairing.id == console.id))
@@ -324,6 +326,7 @@ fn start(play: &Arc<Play>, id: &str, pairing: Pairing, values: Values, wanted: W
         ..Default::default()
     };
     let address = address(id)?;
+    play.address.set(address).ok();
     let (tell, news) = channel();
     let watching = Arc::downgrade(play);
     let session = PlayStationSession::start(address, pairing, values, config, move |event: StreamEvent| {
@@ -365,7 +368,7 @@ fn start(play: &Arc<Play>, id: &str, pairing: Pairing, values: Values, wanted: W
 
 pub fn exchange(name: &str, sdp: &str, candidates: &[String]) -> Result<Value> {
     let play = play_of(name)?;
-    let address = address(&play.console)?;
+    let address = *play.address.get().ok_or_else(|| Failure::new("the session hasn't started"))?;
     let watching = Arc::downgrade(&play);
     let want_keyframe = move || {
         if let Some(play) = watching.upgrade() {

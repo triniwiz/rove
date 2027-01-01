@@ -80,7 +80,7 @@ fn main() -> ExitCode {
 }
 
 fn playstations() -> Result<()> {
-    let consoles = rove_playstation::discovery::find(Duration::from_secs(3))?;
+    let consoles = rove_playstation::discovery::find(Duration::from_secs(3), &[])?;
     if consoles.is_empty() {
         println!("No PlayStation answered. It has to be on, or in rest mode and connected to the internet.");
     }
@@ -114,7 +114,7 @@ fn pair(code: &str, address: Option<&str>) -> Result<()> {
     let values = playstation_values()?;
     let address = match address {
         Some(address) => address.parse()?,
-        None => match rove_playstation::discovery::find(Duration::from_secs(3))?.as_slice() {
+        None => match rove_playstation::discovery::find(Duration::from_secs(3), &[])?.as_slice() {
             [console] => console.address,
             [] => return Err("no PlayStation answered".into()),
             _ => return Err("more than one PlayStation answered: give the address of one".into()),
@@ -141,7 +141,7 @@ fn playstation_wake() -> Result<(Console, Pairing)> {
     if pairings.is_empty() {
         return Err("pair first: rove playstation pair <code>".into());
     }
-    let (console, pairing) = rove_playstation::discovery::find(Duration::from_secs(3))?
+    let (console, pairing) = rove_playstation::discovery::find(Duration::from_secs(3), &[])?
         .into_iter()
         .find_map(|c| pairings.iter().find(|p| p.id == c.id).map(|p| (c, p.clone())))
         .ok_or("the paired PlayStation didn't answer")?;

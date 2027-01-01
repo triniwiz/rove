@@ -8,6 +8,7 @@ use serde::Serialize;
 
 const ROUNDS: u32 = 3;
 const SMALLEST_SWEPT_PREFIX: u32 = 24;
+const MOST_PER_SOCKET: usize = 64;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize)]
 pub enum Model {
@@ -90,31 +91,31 @@ impl Console {
     }
 }
 
-pub fn find(wait: Duration) -> io::Result<Vec<Console>> {
+pub fn find(wait: Duration, known: &[IpAddr]) -> io::Result<Vec<Console>> {
     let mut found = BTreeMap::new();
-    let networks: Vec<_> = if_addrs::get_if_addrs()?
+    let networks = if_addrs::get_if_addrs()?
         .into_iter()
         .filter(|interface| !interface.is_loopback())
         .filter_map(|interface| match interface.addr {
             IfAddr::V4(v4) => Some((v4.ip, v4.netmask)),
             IfAddr::V6(_) => None,
-        })
-        .collect();
+        });
+    let mut asks: Vec<(Ipv4Addr, Vec<SocketAddr>)> = Vec::new();
+    for model in Model::ALL {
+        let on_port = |a: Ipv4Addr| SocketAddr::from((a, model.discovery_port()));
+        for (ip, mask) in networks.clone() {
+            let all = addresses(ip, mask);
+            asks.extend(
+                all.chunks(MOST_PER_SOCKET).map(|part| (ip, part.iter().copied().map(on_port).collect())),
+            );
+        }
+    }
+    asks.extend(
+        known.iter().map(|&a| (Ipv4Addr::UNSPECIFIED, vec![(a, Model::Ps5.discovery_port()).into()])),
+    );
     std::thread::scope(|scope| {
-        let searches: Vec<_> = networks
-            .iter()
-            .map(|&(ip, mask)| {
-                scope.spawn(move || {
-                    let targets: Vec<SocketAddr> = Model::ALL
-                        .iter()
-                        .flat_map(|model| {
-                            addresses(ip, mask).into_iter().map(|a| (a, model.discovery_port()).into())
-                        })
-                        .collect();
-                    ask(ip, &targets, wait)
-                })
-            })
-            .collect();
+        let searches: Vec<_> =
+            asks.iter().map(|(from, targets)| scope.spawn(move || ask(*from, targets, wait))).collect();
         for search in searches {
             match search.join() {
                 Ok(Ok(consoles)) => found.extend(consoles.into_iter().map(|c| (c.id.clone(), c))),
@@ -134,6 +135,7 @@ pub fn ask(from: Ipv4Addr, targets: &[SocketAddr], wait: Duration) -> io::Result
     let mut found = BTreeMap::new();
     let mut answer = [0; 2048];
     for _ in 0..ROUNDS {
+        let until = Instant::now() + wait / ROUNDS;
         for target in targets {
             for model in Model::ALL {
                 let known = Model::ALL.iter().any(|m| m.discovery_port() == target.port());
@@ -144,7 +146,6 @@ pub fn ask(from: Ipv4Addr, targets: &[SocketAddr], wait: Duration) -> io::Result
                 }
             }
         }
-        let until = Instant::now() + wait / ROUNDS;
         while let Some(left) = until.checked_duration_since(Instant::now()).filter(|d| !d.is_zero()) {
             socket.set_read_timeout(Some(left))?;
             match socket.recv_from(&mut answer) {
