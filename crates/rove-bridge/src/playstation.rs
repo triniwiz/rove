@@ -36,6 +36,8 @@ impl From<rove_playstation::Error> for Failure {
 struct Saved {
     account: Option<String>,
     consoles: Vec<Pairing>,
+    #[serde(default)]
+    addresses: HashMap<String, IpAddr>,
 }
 
 struct Found {
@@ -111,8 +113,18 @@ pub fn init(dir: &str) -> Value {
 
 pub fn consoles() -> Result<Value> {
     let found = find(SEARCH).map_err(|e| Failure::new(format!("network: {e}")))?;
+    let saved = saved();
+    let moved: Vec<(String, IpAddr)> = found
+        .iter()
+        .filter(|console| saved.consoles.iter().any(|pairing| pairing.id == console.id))
+        .filter(|console| saved.addresses.get(&console.id) != Some(&console.address))
+        .map(|console| (console.id.clone(), console.address))
+        .collect();
+    if !moved.is_empty() {
+        change(|saved| saved.addresses.extend(moved))?;
+    }
     let mut known: Vec<(String, String)> =
-        saved().consoles.into_iter().map(|pairing| (pairing.id, pairing.name)).collect();
+        saved.consoles.into_iter().map(|pairing| (pairing.id, pairing.name)).collect();
     let paired = known.len();
     let mut state = lock(&STATE);
     state.found.clear();
@@ -128,7 +140,7 @@ pub fn consoles() -> Result<Value> {
         let power = match found.map(|found| found.power) {
             Some(Power::On) => "On",
             Some(Power::Standby) => "ConnectedStandby",
-            None => "Off",
+            None => "Silent",
         };
         json!({
             "serverId": format!("{PREFIX}{id}"),
@@ -252,7 +264,10 @@ fn address(id: &str) -> Result<IpAddr> {
     consoles()?;
     let state = lock(&STATE);
     let found = state.found.get(id).map(|found| found.address);
-    found.ok_or_else(|| Failure::new("the PlayStation didn't answer: it has to be on or in rest mode"))
+    drop(state);
+    found
+        .or_else(|| saved().addresses.get(id).copied())
+        .ok_or_else(|| Failure::new("the PlayStation didn't answer: it has to be on or in rest mode"))
 }
 
 fn id_of(console: &str) -> &str {
@@ -271,7 +286,10 @@ pub fn link(console: &str, code: &str) -> Result<Value> {
 }
 
 pub fn forget(console: &str) -> Result<Value> {
-    change(|saved| saved.consoles.retain(|pairing| pairing.id != id_of(console)))?;
+    change(|saved| {
+        saved.consoles.retain(|pairing| pairing.id != id_of(console));
+        saved.addresses.remove(id_of(console));
+    })?;
     Ok(Value::Null)
 }
 

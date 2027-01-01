@@ -3,7 +3,7 @@ import { ref } from 'nativescript-vue';
 import type { Console } from '@rove/native';
 
 export type Shape = 'series-x' | 'series-s' | 'one-x' | 'one-s' | 'one' | 'ps5';
-export type Power = 'on' | 'standby' | 'off';
+export type Power = 'on' | 'standby' | 'silent' | 'off';
 
 const MODELS: Record<string, { name: string; shape: Shape }> = {
   XboxSeriesX: { name: 'Xbox Series X', shape: 'series-x' },
@@ -24,6 +24,8 @@ export function powerOf(console: Console): Power {
       return 'on';
     case 'ConnectedStandby':
       return 'standby';
+    case 'Silent':
+      return 'silent';
     default:
       return 'off';
   }
@@ -41,5 +43,6 @@ export function rememberConsole(console: Console) {
 export const POWER_TEXT: Record<Power, string> = {
   on: 'On',
   standby: 'Standby: wakes when you connect',
+  silent: 'Asleep or off',
   off: 'Off: turn it on first',
 };

@@ -11,6 +11,9 @@ export const searchError = ref('');
 
 export const isPlayStation = (console: Console) => console.consoleType.startsWith('PlayStation');
 
+const SEARCH_AGAIN_MS = 10_000;
+let quiet = false;
+
 export async function findPlayStations() {
   if (!ready || searching.value) {
     return;
@@ -24,6 +27,23 @@ export async function findPlayStations() {
   } finally {
     searching.value = false;
   }
+}
+
+async function lookAgain() {
+  if (quiet || searching.value || !playStations.value.some((c) => c.powerState === 'Silent')) {
+    return;
+  }
+  quiet = true;
+  const list = await request('playStations').catch(() => null);
+  quiet = false;
+  if (list && JSON.stringify(list) !== JSON.stringify(playStations.value)) {
+    playStations.value = list;
+  }
+}
+
+export function watchPlayStations(): () => void {
+  const timer = setInterval(lookAgain, SEARCH_AGAIN_MS);
+  return () => clearInterval(timer);
 }
 
 export async function finishPlayStationSignIn(address: string) {

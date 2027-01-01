@@ -17,7 +17,7 @@ import {
 } from '../lib/account';
 import { lastConsole, modelOf, powerOf, POWER_TEXT } from '../lib/consoles';
 import { friendsOnline, watchFriends } from '../lib/friends';
-import { canGoOnline, findPlayStations, isPlayStation, playStations, searchError, searching } from '../lib/playstation';
+import { canGoOnline, findPlayStations, isPlayStation, playStations, searchError, searching, watchPlayStations } from '../lib/playstation';
 import { applyFullScreen } from '../lib/fullScreen';
 import { gameCount } from '../lib/games';
 import { watchNavigation } from '../lib/gamepads';
@@ -32,7 +32,7 @@ import Settings from './Settings.vue';
 import Spinner from './Spinner.vue';
 import Stream from './Stream.vue';
 
-const POWER_COLORS = { on: 'bg-emerald-500', standby: 'bg-amber-500', off: 'bg-slate-400' };
+const POWER_COLORS = { on: 'bg-emerald-500', standby: 'bg-amber-500', silent: 'bg-slate-400', off: 'bg-slate-400' };
 const focused = ref(0);
 const header = ref(-1);
 const controller = ref(false);
@@ -46,6 +46,7 @@ const hint = computed(() => {
 });
 let stopNavigation: (() => void) | null = null;
 let stopFriends: (() => void) | null = null;
+let stopPlayStations: (() => void) | null = null;
 
 const list = computed(() =>
   [...(consoles.value ?? []), ...playStations.value]
@@ -89,6 +90,7 @@ onMounted(async () => {
 
 function show() {
   stopFriends ??= watchFriends();
+  stopPlayStations ??= watchPlayStations();
   applyFullScreen();
   stopNavigation ??= watchNavigation({
     onConnected: (connected) => (controller.value = connected),
@@ -134,6 +136,8 @@ function move(dx: number, dy: number) {
 function hide() {
   stopFriends?.();
   stopFriends = null;
+  stopPlayStations?.();
+  stopPlayStations = null;
   stopNavigation?.();
   stopNavigation = null;
 }
@@ -244,7 +248,7 @@ function play(console: Console) {
                 </div>
                 <div class="flex flex-row gap-3">
                   <button class="btn flex-1 px-3" :class="item.power === 'off' ? 'btn-quiet' : 'btn-main'" @tap="play(item.console)">
-                    {{ item.unpaired ? 'Pair' : item.power === 'standby' ? 'Wake and play' : 'Play' }}
+                    {{ item.unpaired ? 'Pair' : item.power === 'standby' || item.power === 'silent' ? 'Wake and play' : 'Play' }}
                   </button>
                   <button v-if="hasGames(item)" class="btn btn-quiet px-3" @tap="openGames(item.console)">{{ item.games ? `Games (${item.games})` : 'Games' }}</button>
                 </div>
