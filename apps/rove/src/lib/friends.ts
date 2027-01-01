@@ -4,7 +4,11 @@ import { describe, signedIn } from './account';
 
 /** Friends come and go, so the list renews itself. */
 const RENEW_AFTER_MS = 30_000;
-const friends = ref<Friend[] | null>(null);
+export interface SystemFriend extends Friend {
+  system: 'Xbox' | 'PlayStation';
+}
+
+const friends = ref<SystemFriend[] | null>(null);
 const error = ref('');
 const loading = ref(false);
 export const friendsOnline = computed(() => (friends.value ?? []).filter((friend) => friend.online).length);
@@ -16,7 +20,7 @@ async function load() {
   loading.value = true;
   try {
     const list = await request('friends');
-    friends.value = signedIn.value ? list : null;
+    friends.value = signedIn.value ? list.map((friend) => ({ ...friend, system: 'Xbox' })) : null;
     error.value = '';
   } catch (e) {
     error.value = describe(e);

@@ -101,6 +101,7 @@ onUnmounted(
         <div class="flex flex-1 flex-col">
           <span class="text-lg font-semibold text-white">{{ name }}</span>
           <span v-if="details" class="text-xs text-slate-400">{{ details }}</span>
+          <span v-if="connected" class="text-xs text-slate-300">The controller moves this menu. Press {{ playStation ? '◯' : 'B' }} to go back to the game.</span>
         </div>
         <button class="rounded-full bg-white/10 px-4 py-2 text-sm font-semibold text-white active:bg-white/25" @tap="emit('close')">Close</button>
       </div>

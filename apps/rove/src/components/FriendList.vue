@@ -6,6 +6,10 @@ import { watchNavigation } from '../lib/gamepads';
 const emit = defineEmits<{ back: [] }>();
 const { friends, error, loading, load } = useFriends();
 const scroll = ref<any>(null);
+const SYSTEM_COLORS = {
+  Xbox: 'bg-emerald-600/15 text-emerald-700 dark:text-emerald-400',
+  PlayStation: 'bg-blue-600/15 text-blue-700 dark:text-blue-400',
+};
 
 const sections = computed(() =>
   [
@@ -58,7 +62,10 @@ onUnmounted(stopNavigation);
               <div v-if="friend.online" class="absolute bottom-0 right-0 size-5 rounded-full border-2 border-white bg-emerald-500 dark:border-slate-900" />
             </div>
             <div class="flex flex-1 flex-col gap-1">
-              <h3 class="text-lg font-semibold text-slate-900 dark:text-white">{{ friend.gamertag }}</h3>
+              <div class="flex flex-row items-center gap-2">
+                <h3 class="shrink text-lg font-semibold text-slate-900 dark:text-white">{{ friend.gamertag }}</h3>
+                <span class="rounded-full px-2 py-1 text-xs font-semibold" :class="SYSTEM_COLORS[friend.system]">{{ friend.system }}</span>
+              </div>
               <span class="text-sm" :class="friend.online ? 'text-emerald-700 dark:text-emerald-400' : 'text-slate-600 dark:text-slate-400'">
                 {{ friend.activity || (friend.online ? 'Online' : 'Offline') }}
               </span>
