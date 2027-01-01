@@ -91,8 +91,9 @@ export interface Requests {
   startPlayStationOnline(): { page: string; redirect: string };
   finishPlayStationOnline(p: { address: string }): { signedIn: true };
   playStationFriends(): Friend[];
+  playStationArt(p: { console: string }): Game[];
   /** Games first, the last played ones before the others. */
-  games(p: { console: string }): Game[];
+  games(p: { console: string; fresh?: boolean }): Game[];
   /** Those who are online first, and favorites before the others. */
   friends(): Friend[];
   /** Starts a game on a console that is on. */

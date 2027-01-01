@@ -27,6 +27,8 @@ pub enum Request {
     /// What is installed on a console, with pictures.
     Games {
         console: String,
+        #[serde(default)]
+        fresh: bool,
     },
     Friends,
     /// Starts a game on a console that is on.
@@ -78,6 +80,9 @@ pub enum Request {
         address: String,
     },
     PlayStationFriends,
+    PlayStationArt {
+        console: String,
+    },
 }
 
 /// Quick calls on the app's main thread. Those about channels give `{send, event}`.
@@ -202,8 +207,10 @@ pub fn request(request: Request) -> Result<Value> {
         }
         Request::FinishSignIn => finish_sign_in(),
         Request::Consoles => Ok(json!(with_client(|client| client.consoles())?)),
-        Request::Games { console } if playstation::owns(&console) => playstation::games(&console),
-        Request::Games { console } => Ok(json!(with_remote(|remote| remote.games(&console))?)),
+        Request::Games { console, fresh } if playstation::owns(&console) => {
+            playstation::games(&console, fresh)
+        }
+        Request::Games { console, .. } => Ok(json!(with_remote(|remote| remote.games(&console))?)),
         Request::Friends => Ok(json!(with_remote(|remote| remote.friends())?)),
         Request::Launch { console, game } => {
             with_remote(|remote| remote.launch(&console, &game))?;
@@ -235,6 +242,7 @@ pub fn request(request: Request) -> Result<Value> {
         Request::ForgetPlayStation { console } => playstation::forget(&console),
         Request::StartPlayStationOnline => playstation::start_online_sign_in(),
         Request::FinishPlayStationOnline { address } => playstation::finish_online_sign_in(&address),
+        Request::PlayStationArt { console } => playstation::find_art(&console),
         Request::PlayStationFriends => playstation::friends(),
         Request::Exchange { session, sdp, candidates } if playstation::plays(&session) => {
             playstation::exchange(&session, &sdp, &candidates)

@@ -1,7 +1,9 @@
+mod art;
+mod file;
 mod limit;
 
 use std::collections::HashMap;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
@@ -13,7 +15,8 @@ use ureq::http::Response;
 
 use crate::account::{code_in, escape, App};
 use crate::{Error, Result, Values};
-use limit::Limit;
+use art::Art;
+use limit::{Limit, MOST};
 
 const ACCOUNTS: &str = "https://ca.account.sony.com/api/authz/v3/oauth";
 const SERVICE: &str = "https://m.np.playstation.com/api";
@@ -22,10 +25,13 @@ const BATCH: usize = 100;
 const MOST_FRIENDS: usize = 1000;
 const MOST_GAMES: usize = 200;
 const PRESENCE_LASTS: u64 = 55;
-const FRIENDS_LAST: u64 = 15 * 60;
-const PROFILES_LAST: u64 = 24 * 60 * 60;
-const GAMES_LAST: u64 = 5 * 60;
+const FRIENDS_LAST: u64 = 60 * 60;
+const PROFILES_LAST: u64 = 7 * 24 * 60 * 60;
+const GAMES_LAST: u64 = 6 * 60 * 60;
+const GAMES_LAST_AT_LEAST: u64 = 60;
 const EARLY: u64 = 60;
+const ART_AT_ONCE: usize = 20;
+const LEFT_FOR_OTHERS: usize = MOST / 2;
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -38,7 +44,7 @@ pub struct Friend {
     pub image: Option<String>,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum Kind {
     Game,
@@ -113,33 +119,34 @@ impl OnlineSignIn {
     }
 }
 
-#[derive(Default)]
+#[derive(Default, Serialize, Deserialize)]
 struct Memory {
     friends: Option<(u64, Vec<String>)>,
     profiles: HashMap<String, (u64, Profile)>,
+    #[serde(skip)]
     shown: Option<(u64, Vec<Friend>)>,
     library: Option<(u64, Library)>,
 }
 
-#[derive(Clone)]
+#[derive(Clone, Serialize, Deserialize)]
 struct Profile {
     name: String,
     image: Option<String>,
 }
 
-#[derive(Clone)]
+#[derive(Clone, Serialize, Deserialize)]
 struct Library {
     consoles: Vec<Installed>,
     played: Vec<Played>,
 }
 
-#[derive(Clone)]
+#[derive(Clone, Serialize, Deserialize)]
 struct Installed {
     name: String,
     titles: Vec<Title>,
 }
 
-#[derive(Clone)]
+#[derive(Clone, Serialize, Deserialize)]
 struct Title {
     id: String,
     name: String,
@@ -147,13 +154,14 @@ struct Title {
     kind: Kind,
 }
 
-#[derive(Clone)]
+#[derive(Clone, Serialize, Deserialize)]
 struct Played {
     id: String,
     name: String,
     concept: Option<String>,
     last: Option<String>,
     image: Option<String>,
+    game: bool,
 }
 
 type Keep = Box<dyn Fn(&Tokens) + Send + Sync>;
@@ -165,22 +173,35 @@ pub struct Online {
     tokens: Mutex<Tokens>,
     limit: Limit,
     memory: Mutex<Memory>,
+    lists: PathBuf,
+    art: Mutex<Art>,
     keep: Keep,
     closed: AtomicBool,
 }
 
 impl Online {
-    pub fn new(values: &Values, places: Places, tokens: Tokens, log: PathBuf, keep: Keep) -> Result<Self> {
+    const ART: &str = "playstation-art.json";
+    const LISTS: &str = "playstation-lists.json";
+
+    pub fn new(values: &Values, places: Places, tokens: Tokens, dir: &Path, keep: Keep) -> Result<Self> {
         Ok(Self {
             app: app_of(values)?,
             places,
             agent: agent(),
             tokens: Mutex::new(tokens),
-            limit: Limit::new(log),
-            memory: Mutex::default(),
+            limit: Limit::new(dir.join("playstation-requests.json")),
+            memory: Mutex::new(file::read(&dir.join(Self::LISTS))),
+            lists: dir.join(Self::LISTS),
+            art: Mutex::new(Art::new(dir.join(Self::ART))),
             keep,
             closed: AtomicBool::new(false),
         })
+    }
+
+    pub fn forget(dir: &Path) {
+        for name in [Self::ART, Self::LISTS] {
+            std::fs::remove_file(dir.join(name)).ok();
+        }
     }
 
     pub fn close(&self) {
@@ -220,6 +241,7 @@ impl Online {
                 let answer = self.get(&path, now)?;
                 let ids: Vec<String> = list(&answer, "friends")?.iter().filter_map(text_of).collect();
                 memory.friends = Some((now, ids.clone()));
+                self.save(memory);
                 ids
             }
         };
@@ -235,6 +257,7 @@ impl Online {
                 let (Some(id), Some(name)) = (id, text_of(&profile["onlineId"])) else { continue };
                 memory.profiles.insert(id, (now, Profile { name, image: picture(profile) }));
             }
+            self.save(memory);
         }
         let known: Vec<&String> = ids.iter().filter(|id| memory.profiles.contains_key(*id)).collect();
         let mut friends = Vec::new();
@@ -266,18 +289,20 @@ impl Online {
         Ok(friends)
     }
 
-    pub fn games(&self, console: &str) -> Result<Vec<Game>> {
-        self.games_at(console, now())
+    pub fn games(&self, console: &str, fresh: bool) -> Result<Vec<Game>> {
+        let lasts = if fresh { GAMES_LAST_AT_LEAST } else { GAMES_LAST };
+        self.games_at(console, now(), lasts)
     }
 
-    fn games_at(&self, console: &str, now: u64) -> Result<Vec<Game>> {
+    fn games_at(&self, console: &str, now: u64, lasts: u64) -> Result<Vec<Game>> {
         let mut memory = lock(&self.memory);
-        let old = memory.library.as_ref().filter(|(at, _)| now < at + GAMES_LAST);
+        let old = memory.library.as_ref().filter(|(at, _)| now < at + lasts);
         let library = match old {
             Some((_, library)) => library.clone(),
             None => match self.look_for_games(now) {
                 Ok(library) => {
                     memory.library = Some((now, library.clone()));
+                    self.save(&memory);
                     library
                 }
                 Err(Error::TooOften { minutes }) => match &memory.library {
@@ -287,7 +312,40 @@ impl Online {
                 Err(e) => return Err(e),
             },
         };
-        Ok(library.of(console))
+        let mut games = library.of(console);
+        let art = lock(&self.art);
+        for game in games.iter_mut().filter(|game| game.image.is_none()) {
+            game.image = art.of(&game.id);
+        }
+        Ok(games)
+    }
+
+    pub fn find_art(&self, console: &str) -> Result<Vec<Game>> {
+        self.find_art_at(console, now())
+    }
+
+    fn find_art_at(&self, console: &str, now: u64) -> Result<Vec<Game>> {
+        let games = self.games_at(console, now, GAMES_LAST)?;
+        let missing = games.iter().filter(|game| game.image.is_none());
+        let unknown: Vec<&String> = {
+            let art = lock(&self.art);
+            missing.map(|game| &game.id).filter(|id| !art.is_known(id, now)).take(ART_AT_ONCE).collect()
+        };
+        for id in unknown {
+            if self.limit.left(now) <= LEFT_FOR_OTHERS {
+                break;
+            }
+            let path = format!("catalog/v2/titles/{}/concepts?age=99&country=US&language=en-US", escape(id));
+            match self.get(&path, now) {
+                Ok(answer) => lock(&self.art).add(id, art::picture(&answer), now),
+                Err(Error::NotFound) => lock(&self.art).add(id, None, now),
+                Err(e) => {
+                    log::debug!("art: {e}");
+                    break;
+                }
+            }
+        }
+        self.games_at(console, now, GAMES_LAST)
     }
 
     fn look_for_games(&self, now: u64) -> Result<Library> {
@@ -302,11 +360,15 @@ impl Online {
                 (!titles.is_empty()).then_some(Installed { name, titles })
             })
             .collect();
-        let path = format!(
-            "gamelist/v2/users/me/titles?categories=ps4_game,ps5_native_game&limit={MOST_GAMES}&offset=0"
-        );
+        let path = format!("gamelist/v2/users/me/titles?limit={MOST_GAMES}&offset=0");
         let played = list(&self.get(&path, now)?, "titles")?.iter().filter_map(played).collect();
         Ok(Library { consoles, played })
+    }
+
+    fn save(&self, memory: &Memory) {
+        if !self.closed.load(Ordering::Relaxed) {
+            file::write(&self.lists, memory);
+        }
     }
 
     fn get(&self, path: &str, now: u64) -> Result<Value> {
@@ -324,6 +386,7 @@ impl Online {
                 200 => return read(response),
                 401 if !last => token = self.token(now, Some(&token))?,
                 429 => return Err(self.limit.pause(now, next_time(&response))),
+                404 => return Err(Error::NotFound),
                 403 => return Err(Error::Online("this account isn't allowed to see that".into())),
                 status => return Err(Error::Online(format!("status {status}"))),
             }
@@ -366,7 +429,7 @@ impl Library {
         };
         let mut games: Vec<Game> = match installed {
             Some(installed) => installed.titles.iter().map(|title| self.game(title)).collect(),
-            None => self.played.iter().map(Played::game).collect(),
+            None => self.played.iter().filter(|played| played.game).map(Played::game).collect(),
         };
         games.sort_by(|a, b| {
             (a.kind.cmp(&b.kind))
@@ -419,6 +482,7 @@ fn played(item: &Value) -> Option<Played> {
         concept: text_of(&item["concept"]["id"]),
         last: text_of(&item["lastPlayedDateTime"]),
         image: text_of(&item["localizedImageUrl"]).or_else(|| text_of(&item["imageUrl"])).map(secure),
+        game: matches!(item["category"].as_str(), None | Some("ps4_game" | "ps5_native_game")),
     })
 }
 

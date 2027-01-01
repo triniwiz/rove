@@ -7,10 +7,20 @@ const available = (console: string) => (console.startsWith(PLAYSTATION) ? playSt
 
 const lists = ref<Record<string, Game[]>>({});
 
-async function fetchGames(console: string) {
-  const games = await request('games', { console });
+async function findArt(console: string) {
+  const games = await request('playStationArt', { console }).catch(() => null);
+  if (games && available(console)) {
+    lists.value = { ...lists.value, [console]: games };
+  }
+}
+
+async function fetchGames(console: string, fresh = false) {
+  const games = await request('games', { console, fresh });
   if (available(console)) {
     lists.value = { ...lists.value, [console]: games };
+  }
+  if (console.startsWith(PLAYSTATION) && games.some((game) => !game.image)) {
+    findArt(console);
   }
 }
 
@@ -33,14 +43,14 @@ export function useGames(console: string) {
   const error = ref('');
   const loading = ref(false);
 
-  async function load() {
+  async function load(fresh = false) {
     if (loading.value) {
       return;
     }
     loading.value = true;
     error.value = '';
     try {
-      await fetchGames(console);
+      await fetchGames(console, fresh);
     } catch (e) {
       error.value = describe(e);
     } finally {
@@ -53,7 +63,8 @@ export function useGames(console: string) {
 }
 
 /** Very small, so that it looks out of focus when it's enlarged. */
-export const softCover = (image: string) => image.replace(/\bw=\d+&h=\d+/, 'w=24&h=24');
+export const softCover = (image: string) =>
+  /^https:\/\/image\.api\.playstation\.com\/[^?]*$/.test(image) ? `${image}?w=40` : image.replace(/\bw=\d+&h=\d+/, 'w=24&h=24');
 
 const ACCENTED = 'àáâãäåçèéêëìíîïñòóôõöùúûüýÿ';
 const PLAIN = 'aaaaaaceeeeiiiinooooouuuuyy';

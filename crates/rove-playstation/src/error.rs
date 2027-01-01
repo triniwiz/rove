@@ -14,6 +14,8 @@ pub enum Error {
     SignIn(String),
     #[error("sign in to PlayStation again")]
     SignedOut,
+    #[error("PlayStation doesn't know that")]
+    NotFound,
     #[error("PlayStation's service didn't answer as expected: {0}")]
     Online(String),
     #[error("Rove has asked PlayStation enough for now: try again in {minutes} {}", if *minutes == 1 { "minute" } else { "minutes" })]

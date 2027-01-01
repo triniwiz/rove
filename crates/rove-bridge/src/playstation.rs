@@ -175,6 +175,7 @@ pub fn finish_online_sign_in(address: &str) -> Result<Value> {
     let tokens = sign_in.finish(address)?;
     let mut state = lock(&STATE);
     close_online(&mut state);
+    Online::forget(Path::new(&state.dir));
     store::write(&state.dir, store::PLAYSTATION_ONLINE, &tokens)?;
     Ok(json!({ "signedIn": true }))
 }
@@ -183,6 +184,7 @@ pub fn sign_out_online() {
     let mut state = lock(&STATE);
     close_online(&mut state);
     store::clear(&state.dir, store::PLAYSTATION_ONLINE);
+    Online::forget(Path::new(&state.dir));
 }
 
 fn close_online(state: &mut State) {
@@ -217,8 +219,7 @@ fn online() -> Result<Arc<Online>> {
             log::warn!("{}", e.message);
         }
     });
-    let log = Path::new(&state.dir).join("playstation-requests.json");
-    let online = Arc::new(Online::new(&values, Places::default(), tokens, log, keep)?);
+    let online = Arc::new(Online::new(&values, Places::default(), tokens, Path::new(&state.dir), keep)?);
     state.online = Some(online.clone());
     Ok(online)
 }
@@ -227,12 +228,21 @@ pub fn friends() -> Result<Value> {
     Ok(json!(with_online(Online::friends)?))
 }
 
-pub fn games(console: &str) -> Result<Value> {
+pub fn games(console: &str, fresh: bool) -> Result<Value> {
+    let name = name_of(console);
+    Ok(json!(with_online(|online| online.games(&name, fresh))?))
+}
+
+pub fn find_art(console: &str) -> Result<Value> {
+    let name = name_of(console);
+    Ok(json!(with_online(|online| online.find_art(&name))?))
+}
+
+fn name_of(console: &str) -> String {
     let id = id_of(console);
     let found = lock(&STATE).found.get(id).map(|found| found.name.clone());
     let paired = || saved().consoles.into_iter().find(|pairing| pairing.id == id).map(|pairing| pairing.name);
-    let name = found.or_else(paired).unwrap_or_default();
-    Ok(json!(with_online(|online| online.games(&name))?))
+    found.or_else(paired).unwrap_or_default()
 }
 
 fn address(id: &str) -> Result<IpAddr> {
