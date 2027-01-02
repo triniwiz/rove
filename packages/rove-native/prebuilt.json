@@ -1,11 +1,11 @@
 {
-  "version": "0.2.0",
+  "version": "0.3.0",
   "files": {
-    "ios": "f4b6cf044a1e2e0d2d4c3592498fe4a2a93601a727981fdb5577e5fbd313df65",
-    "android": "8856a506608c58686da9ea6e73d01b31b380336c8f32ea693ca90f81654aeb6f",
-    "harmonyos": "a4ad16828e61ae97d26d4f078aae0505a4da396e51f18fbce04e1d5efc892458",
-    "linux": "d166aa6535b1c08912800766290ee1f1df4242fe63d85f3fa71d08534df35d49",
-    "windows": "dc25e1aadcc2ba24921142e2da2a1888fba8552b004cea5e702b19236930ef87",
-    "xbox": "c512c22053e22facfbecb5c366fc7621aad002aee986e78a878e2147b41bafab"
+    "ios": "d46ff725cbc6d7ad5ab2c9265dbeefcbedaa446516607e9fce5b61fcd56fba77",
+    "android": "b4abc9a4150306533ba529cae05a00e72257fec99dd0b9e751ffd1e41d0744a6",
+    "harmonyos": "e0a4418378dc4702f410485829bdcb9fff68faf183ff9537b23c0478b968dbae",
+    "linux": "1f95ea8213d354a8cbd1526d4f232545e0fde39370f85ee268697605e65bbdb3",
+    "windows": "dff81702d117acdec35aafb1523bbc1d366fca68b769131afb80511d91c41ae2",
+    "xbox": "bcc66604f47ec58da329cdc05b719e9c98d701c6842026500fdfd0b2716cdb7b"
   }
 }
