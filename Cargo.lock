@@ -753,7 +753,7 @@ checksum = "00d174d5400e5e8fd687ad1049e2f578285fa914201b1af7e8b112a4546bd826"
 
 [[package]]
 name = "fake-xbox"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "env_logger",
  "log",
@@ -1802,7 +1802,7 @@ dependencies = [
 
 [[package]]
 name = "rove-bridge"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "jni",
  "log",
@@ -1816,7 +1816,7 @@ dependencies = [
 
 [[package]]
 name = "rove-cli"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "ctrlc",
  "env_logger",
@@ -1829,11 +1829,11 @@ dependencies = [
 
 [[package]]
 name = "rove-core"
-version = "0.1.0"
+version = "0.2.0"
 
 [[package]]
 name = "rove-napi"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "log",
  "napi",
@@ -1844,7 +1844,7 @@ dependencies = [
 
 [[package]]
 name = "rove-playstation"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "aes",
  "base64",
@@ -1866,7 +1866,7 @@ dependencies = [
 
 [[package]]
 name = "rove-xbox"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "env_logger",
  "fake-xbox",
