@@ -17,7 +17,7 @@ import {
 } from '../lib/account';
 import { lastConsole, modelOf, powerOf, POWER_TEXT } from '../lib/consoles';
 import { friendsOnline, watchFriends } from '../lib/friends';
-import { canGoOnline, findPlayStations, isPlayStation, playStations, searchError, searching, watchPlayStations } from '../lib/playstation';
+import { findPlayStations, isPlayStation, playStations, searchError, searching, watchPlayStations } from '../lib/playstation';
 import { applyFullScreen } from '../lib/fullScreen';
 import { gameCount } from '../lib/games';
 import { watchNavigation } from '../lib/gamepads';
@@ -42,7 +42,7 @@ const hint = computed(() => {
     return '';
   }
   const name = (id: string) => (keyboard.value ? nameOfAction(id) : id.toUpperCase());
-  return `${name('a')} to play${hasGames(list.value[focused.value]) ? ` · ${name('x')} for games` : ''}${hasFriends.value ? ` · ${name('y')} for friends` : ''}`;
+  return `${name('a')} to play${hasGames(list.value[focused.value]) ? ` · ${name('x')} for games` : ''}${ready.value ? ` · ${name('y')} for friends` : ''}`;
 });
 let stopNavigation: (() => void) | null = null;
 let stopFriends: (() => void) | null = null;
@@ -68,8 +68,7 @@ const list = computed(() =>
     })
     .sort((a, b) => Number(b.last) - Number(a.last)),
 );
-const hasGames = (item?: { playStation: boolean; unpaired: boolean }) => !!item && (!item.playStation || (canGoOnline && !item.unpaired));
-const hasFriends = computed(() => signedIn.value || (canGoOnline && !!playStations.value.length));
+const hasGames = (item?: { playStation: boolean; unpaired: boolean }) => !!item && !(item.playStation && item.unpaired);
 const busy = computed(() => loading.value || searching.value);
 const ready = computed(() => signedIn.value || !!playStations.value.length);
 watch([consoles, playStations, lastConsole], () => (focused.value = 0));
@@ -115,7 +114,7 @@ function show() {
       const item = list.value[focused.value];
       hasGames(item) && openGames(item.console);
     },
-    onOther: () => hasFriends.value && openFriends(),
+    onOther: () => ready.value && openFriends(),
     onBack: () => signInCode.value && cancelSignIn(),
   });
 }
@@ -153,7 +152,7 @@ function openSettings() {
 }
 
 const places = computed(() => [
-  ...(hasFriends.value ? [{ id: 'friends', open: openFriends }] : []),
+  ...(ready.value ? [{ id: 'friends', open: openFriends }] : []),
   ...(ready.value ? [{ id: 'settings', open: openSettings }] : []),
 ]);
 const headerClass = (id: string) => (controller.value && places.value[header.value]?.id === id ? 'border-emerald-500' : 'border-transparent');
@@ -184,7 +183,7 @@ function play(console: Console) {
         <main class="mx-auto flex w-full max-w-5xl flex-col gap-6 px-5 py-8">
           <header class="flex flex-row flex-wrap items-center gap-2">
             <h1 class="grow text-4xl phone:text-3xl font-bold text-slate-900 dark:text-white">Rove</h1>
-            <button v-if="hasFriends" class="btn btn-quiet border-2 phone:px-4" :class="headerClass('friends')" @tap="openFriends">{{ friendsOnline ? `Friends (${friendsOnline})` : 'Friends' }}</button>
+            <button v-if="ready" class="btn btn-quiet border-2 phone:px-4" :class="headerClass('friends')" @tap="openFriends">{{ friendsOnline ? `Friends (${friendsOnline})` : 'Friends' }}</button>
             <button v-if="ready" class="btn btn-quiet border-2 phone:px-4" :class="headerClass('settings')" @tap="openSettings">Settings</button>
           </header>
 
@@ -217,7 +216,7 @@ function play(console: Console) {
               </button>
             </div>
             <p v-if="consoles && !list.length" class="card text-base text-slate-600 dark:text-slate-400">
-              No consoles found. Turn on Remote features on your Xbox, and check that it uses this account.
+              No consoles found. Turn on Remote features on your Xbox, and check that it uses this account. A PS5 has to be on, or in rest mode, on this network.
             </p>
             <div v-if="busy && !list.length" class="grid grid-cols-[repeat(auto-fill,minmax(280,1fr))] gap-4">
               <div v-for="i in 2" :key="i" class="card flex animate-breathe flex-col gap-4 p-4">
@@ -266,6 +265,17 @@ function play(console: Console) {
             <button class="btn btn-main" :isEnabled="!loading" @tap="signIn">
               {{ loading ? 'One moment…' : 'Sign in' }}
             </button>
+          </section>
+
+          <section v-if="!ready && !signInCode" class="card flex flex-col items-start gap-4">
+            <h2 class="text-2xl font-bold text-slate-900 dark:text-white">Play your PS5 from here</h2>
+            <p class="text-base text-slate-600 dark:text-slate-400">
+              Turn it on, and turn on Settings › System › Remote Play. It shows up here once it's on the same network.
+            </p>
+            <div class="flex flex-row items-center gap-3">
+              <Spinner />
+              <span class="text-sm text-slate-600 dark:text-slate-400">Looking for a PS5…</span>
+            </div>
           </section>
         </main>
       </Scroll>

@@ -59,7 +59,7 @@ fn values() -> Values {
         client_secret: "test-secret".into(),
         redirect: "test.app://done".into(),
     };
-    Values { phone_app: Some(app), ..crate::values::made_up() }
+    Values { phone_app: app, ..crate::values::made_up() }
 }
 
 fn folder() -> PathBuf {
@@ -77,7 +77,7 @@ fn online(server: &Server) -> Online {
 
 fn online_in(server: &Server, dir: &Path) -> Online {
     let tokens = Tokens { access: "first".into(), access_until: NOW + 3600, refresh: "again".into() };
-    Online::new(&values(), server.places.clone(), tokens, dir, Box::new(|_| {})).unwrap()
+    Online::new(&values(), server.places.clone(), tokens, dir, Box::new(|_| {}))
 }
 
 fn requests(server: &Server) -> Vec<String> {
@@ -146,7 +146,7 @@ fn answer(request: &str) -> (u16, Value) {
 #[test]
 fn signs_in() {
     let server = server(|_| (200, json!({ "access_token": "a", "expires_in": 3600, "refresh_token": "r" })));
-    let sign_in = OnlineSignIn::new(&values(), server.places.clone()).unwrap();
+    let sign_in = OnlineSignIn::new(&values(), server.places.clone());
     assert!(sign_in.page().contains("redirect_uri=test.app%3A%2F%2Fdone&response_type=code"));
     let tokens = sign_in.finish("test.app://done?code=v3.x&cid=1").unwrap();
     assert_eq!((&*tokens.access, &*tokens.refresh), ("a", "r"));

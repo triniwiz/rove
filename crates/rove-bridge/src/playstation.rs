@@ -85,7 +85,7 @@ fn play_of(session: &str) -> Result<Arc<Play>> {
 
 fn values() -> Result<Values> {
     let dir = lock(&STATE).dir.clone();
-    Ok(Values::read(&Path::new(&dir).join("playstation-values.json"))?)
+    Ok(Values::load(&Path::new(&dir).join("playstation-values.json"))?)
 }
 
 fn saved() -> Saved {
@@ -102,13 +102,9 @@ fn change(change: impl FnOnce(&mut Saved)) -> Result<()> {
 
 pub fn init(dir: &str) -> Value {
     lock(&STATE).dir = dir.into();
-    let values = values().ok();
-    let phone_app = values.as_ref().is_some_and(Values::has_phone_app);
     json!({
-        "ready": values.is_some(),
-        "signedIn": values.is_some() && saved().account.is_some(),
-        "onlineReady": phone_app,
-        "online": phone_app && store::read::<Tokens>(dir, store::PLAYSTATION_ONLINE).is_some(),
+        "signedIn": saved().account.is_some(),
+        "online": store::read::<Tokens>(dir, store::PLAYSTATION_ONLINE).is_some(),
     })
 }
 
@@ -156,7 +152,7 @@ pub fn consoles() -> Result<Value> {
 }
 
 pub fn start_sign_in() -> Result<Value> {
-    let sign_in = SignIn::new(&values()?)?;
+    let sign_in = SignIn::new(&values()?);
     let (page, redirect) = (sign_in.page(), sign_in.redirect().to_owned());
     lock(&STATE).sign_in = Some(Arc::new(sign_in));
     Ok(json!({ "page": page, "redirect": redirect }))
@@ -177,7 +173,7 @@ pub fn sign_out() {
 }
 
 pub fn start_online_sign_in() -> Result<Value> {
-    let sign_in = OnlineSignIn::new(&values()?, Places::default())?;
+    let sign_in = OnlineSignIn::new(&values()?, Places::default());
     let (page, redirect) = (sign_in.page(), sign_in.redirect().to_owned());
     lock(&STATE).online_sign_in = Some(Arc::new(sign_in));
     Ok(json!({ "page": page, "redirect": redirect }))
@@ -233,7 +229,7 @@ fn online() -> Result<Arc<Online>> {
             log::warn!("{}", e.message);
         }
     });
-    let online = Arc::new(Online::new(&values, Places::default(), tokens, Path::new(&state.dir), keep)?);
+    let online = Arc::new(Online::new(&values, Places::default(), tokens, Path::new(&state.dir), keep));
     state.online = Some(online.clone());
     Ok(online)
 }

@@ -32,7 +32,7 @@ Rove runs on iOS, Android, macOS, Windows, Linux and HarmonyOS.
 | Play from | |
 | --- | --- |
 | Xbox | Works. Cloud gaming doesn't yet. |
-| PlayStation 5 | Works on your own network, with [a file you have to add](docs/playstation.md) |
+| PlayStation 5 | Works on your own network, [in four steps](docs/playstation.md) |
 | PC, Switch | Planned |
 
 ## Get started

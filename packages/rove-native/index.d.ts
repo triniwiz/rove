@@ -64,7 +64,7 @@ export interface Calls {
   /** `services` points at `fake-xbox` instead of Microsoft's servers, for development. */
   init(p: { dataDir: string; services?: string }): {
     signedIn: boolean;
-    playStation: { ready: boolean; signedIn: boolean; onlineReady: boolean; online: boolean };
+    playStation: { signedIn: boolean; online: boolean };
   };
   cancelSignIn(): null;
   signOut(): null;

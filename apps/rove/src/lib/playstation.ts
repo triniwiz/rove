@@ -1,9 +1,7 @@
 import { computed, ref } from 'nativescript-vue';
 import { call, request, type Console } from '@rove/native';
-import { describe, playStationOnline, started } from './account';
+import { describe, playStationOnline, signedIn, started } from './account';
 
-const { ready, onlineReady } = started.playStation;
-export const canGoOnline = onlineReady;
 export const playStationSignedIn = ref(started.playStation.signedIn);
 export const playStations = ref<Console[]>([]);
 export const searching = ref(false);
@@ -17,7 +15,7 @@ const SEARCH_AGAIN_MS = 10_000;
 let quiet = false;
 
 export async function findPlayStations() {
-  if (!ready || searching.value) {
+  if (searching.value) {
     return;
   }
   searching.value = true;
@@ -32,7 +30,8 @@ export async function findPlayStations() {
 }
 
 async function lookAgain() {
-  if (quiet || searching.value || !playStations.value.some((c) => c.powerState === 'Silent')) {
+  const wanted = playStations.value.length ? playStations.value.some((c) => c.powerState === 'Silent') : !signedIn.value;
+  if (quiet || searching.value || !wanted) {
     return;
   }
   quiet = true;

@@ -91,11 +91,11 @@ fn playstations() -> Result<()> {
 }
 
 fn playstation_values() -> Result<Values> {
-    Ok(Values::read(&config_path("playstation-values.json")?)?)
+    Ok(Values::load(&config_path("playstation-values.json")?)?)
 }
 
 fn playstation_login() -> Result<()> {
-    let sign_in = SignIn::new(&playstation_values()?)?;
+    let sign_in = SignIn::new(&playstation_values()?);
     println!("Open this page and sign in:\n\n{}\n", sign_in.page());
     println!("You end up on an almost empty page. Paste its whole address here and press Enter:");
     let mut address = String::new();

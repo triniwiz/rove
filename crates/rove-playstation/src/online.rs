@@ -86,8 +86,8 @@ pub struct OnlineSignIn {
 }
 
 impl OnlineSignIn {
-    pub fn new(values: &Values, places: Places) -> Result<Self> {
-        Ok(Self { app: app_of(values)?, places })
+    pub fn new(values: &Values, places: Places) -> Self {
+        Self { app: values.phone_app.clone(), places }
     }
 
     pub fn page(&self) -> String {
@@ -183,9 +183,9 @@ impl Online {
     const ART: &str = "playstation-art.json";
     const LISTS: &str = "playstation-lists.json";
 
-    pub fn new(values: &Values, places: Places, tokens: Tokens, dir: &Path, keep: Keep) -> Result<Self> {
-        Ok(Self {
-            app: app_of(values)?,
+    pub fn new(values: &Values, places: Places, tokens: Tokens, dir: &Path, keep: Keep) -> Self {
+        Self {
+            app: values.phone_app.clone(),
             places,
             agent: agent(),
             tokens: Mutex::new(tokens),
@@ -195,7 +195,7 @@ impl Online {
             art: Mutex::new(Art::new(dir.join(Self::ART))),
             keep,
             closed: AtomicBool::new(false),
-        })
+        }
     }
 
     pub fn forget(dir: &Path) {
@@ -592,10 +592,6 @@ fn ask_for_tokens(
             .or_else(|| refresh.map(Into::into))
             .ok_or(Error::SignIn("no lasting access".into()))?,
     })
-}
-
-fn app_of(values: &Values) -> Result<App> {
-    values.phone_app.clone().ok_or_else(|| Error::Values("phoneApp is missing".into()))
 }
 
 fn agent() -> ureq::Agent {

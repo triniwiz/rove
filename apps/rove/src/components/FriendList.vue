@@ -3,11 +3,10 @@ import { computed, onUnmounted, ref } from 'nativescript-vue';
 import { playStationOnline, signedIn } from '../lib/account';
 import { useFriends } from '../lib/friends';
 import { watchNavigation } from '../lib/gamepads';
-import { canGoOnline } from '../lib/playstation';
 
 const emit = defineEmits<{ back: []; connect: [] }>();
 const props = defineProps<{ canConnect?: boolean }>();
-const connectable = computed(() => props.canConnect && canGoOnline && !playStationOnline.value);
+const connectable = computed(() => props.canConnect && !playStationOnline.value);
 const { friends, errors, loading, load } = useFriends();
 const scroll = ref<any>(null);
 const SYSTEM_COLORS = {

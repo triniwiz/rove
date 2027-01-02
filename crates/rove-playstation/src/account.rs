@@ -24,13 +24,12 @@ pub struct SignIn {
 }
 
 impl SignIn {
-    pub fn new(values: &Values) -> Result<Self> {
+    pub fn new(values: &Values) -> Self {
         Self::at(SONY, values)
     }
 
-    pub fn at(server: &str, values: &Values) -> Result<Self> {
-        let app = values.sign_in.clone().ok_or_else(|| Error::Values("signIn is missing".into()))?;
-        Ok(Self { app, server: server.into() })
+    pub fn at(server: &str, values: &Values) -> Self {
+        Self { app: values.sign_in.clone(), server: server.into() }
     }
 
     pub fn page(&self) -> String {

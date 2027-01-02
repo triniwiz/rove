@@ -2,32 +2,7 @@
 
 Rove finds a PS5 on your network, pairs with it once, and then streams straight from it.
 
-## The values file
-
-A PS5 only talks to apps that know a few values from Sony's own. Rove doesn't include them. It reads them from
-`playstation-values.json`, and hides everything about PlayStation until that file is there and complete:
-
-| Field | |
-| --- | --- |
-| `clientType` | Text that pairing sends |
-| `vectorKey` | 16 bytes |
-| `registerKey`, `registerNonce` | 512 bytes each, for pairing |
-| `sessionKey`, `sessionNonce` | 512 bytes each, for streaming |
-| `signIn` | `clientId`, `clientSecret` and `redirect`, to find your account's number before pairing |
-| `phoneApp` | The same three, for friends and games. Without it, only those are missing. |
-
-Bytes are written in hex. Put the file in the app's own folder, and start Rove again:
-
-| Platform | Folder |
-| --- | --- |
-| Mac | `~/Library/Containers/org.nativescript.rove/Data/Library/Application Support/org.nativescript.rove` |
-| Linux | `~/.local/share/org.nativescript.rove` |
-| Windows | `%LOCALAPPDATA%\Packages\<package>\LocalState` |
-| iOS | `Documents`, in the app's container |
-| Android | `files`, in the app's data. `adb shell run-as org.nativescript.rove` can write there. |
-| HarmonyOS | `/data/app/el2/100/base/org.nativescript.rove/haps/entry/files` |
-
-## Pair
+## Set it up
 
 1. On the PS5, open **Settings > System > Remote Play** and turn on **Enable Remote Play**.
 2. To wake it from rest mode, open **Settings > System > Power Saving > Features Available in Rest Mode**, and turn on
@@ -44,3 +19,22 @@ Settings in Rove has a button to unpair it again.
 - Waking it from rest mode, and putting it back
 - Accounts with a PIN
 - Friends, and the games that are installed. Games start from the console: Sony has no way to start them from outside.
+
+## If Sony changes something
+
+A PS5 only talks to apps that know a few values from Sony's own. Rove has them built in, in
+[`values.json`](../crates/rove-playstation/src/values.json). If Sony changes one, you don't have to wait for a new version:
+put the new one in a file called `playstation-values.json`, with only the fields that changed, and start Rove again.
+
+```json
+{ "clientType": "the new value" }
+```
+
+| Platform | Folder for the file |
+| --- | --- |
+| Mac | `~/Library/Containers/org.nativescript.rove/Data/Library/Application Support/org.nativescript.rove` |
+| Linux | `~/.local/share/org.nativescript.rove` |
+| Windows | `%LOCALAPPDATA%\Packages\<package>\LocalState` |
+| iOS | `Documents`, in the app's container |
+| Android | `files`, in the app's data. `adb shell run-as org.nativescript.rove` can write there. |
+| HarmonyOS | `/data/app/el2/100/base/org.nativescript.rove/haps/entry/files` |
