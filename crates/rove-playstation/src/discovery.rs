@@ -6,6 +6,8 @@ use std::time::{Duration, Instant};
 use if_addrs::IfAddr;
 use serde::Serialize;
 
+use crate::error::timed_out;
+
 const ROUNDS: u32 = 3;
 const SMALLEST_SWEPT_PREFIX: u32 = 24;
 const MOST_PER_SOCKET: usize = 64;
@@ -157,7 +159,7 @@ pub fn ask(from: Ipv4Addr, targets: &[SocketAddr], wait: Duration) -> io::Result
                         }
                     }
                 }
-                Err(e) if matches!(e.kind(), ErrorKind::WouldBlock | ErrorKind::TimedOut) => break,
+                Err(e) if timed_out(&e) => break,
                 Err(e) if matches!(e.kind(), ErrorKind::ConnectionReset | ErrorKind::Interrupted) => {}
                 Err(e) => return Err(e),
             }

@@ -59,6 +59,7 @@ const CONTROLLER: u64 = 21;
 const KEYFRAME: u64 = 25;
 const DUALSENSE: u64 = 6;
 const RUMBLE: u8 = 7;
+const SHUTTING_DOWN: &str = "Server shutting down";
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Config {
@@ -218,13 +219,20 @@ fn open_session(
     config: &Config,
     shared: &Shared,
 ) -> Result<Session> {
+    insist(|| Session::open(address, pairing, config.codec, values), || shared.pause(BUSY_PAUSE))
+}
+
+fn insist<T>(mut open: impl FnMut() -> Result<T>, mut pause: impl FnMut() -> Result<()>) -> Result<T> {
     for _ in 1..BUSY_TRIES {
-        match Session::open(address, pairing, config.codec, values) {
-            Err(Error::Refused(Refusal::Busy)) => shared.pause(BUSY_PAUSE)?,
+        match open() {
+            Err(e @ (Error::Refused(Refusal::Busy) | Error::Silent | Error::Network(_))) => {
+                log::debug!("trying again: {e}");
+                pause()?;
+            }
             result => return result,
         }
     }
-    Session::open(address, pairing, config.codec, values)
+    open()
 }
 
 fn wait_until_ready(session: &mut Session, config: &Config) -> Result<String> {
@@ -396,8 +404,13 @@ impl Stream {
                     match message.number(1) {
                         Some(HEARTBEAT) => self.outbox.lock().message(1, Message::of(HEARTBEAT)),
                         Some(DISCONNECT) => {
-                            log::info!("the console ended the stream: {}", reason(&message));
-                            return Ok(EndReason::Disconnected);
+                            let reason = reason(&message);
+                            log::info!("the console ended the stream: {reason}");
+                            return Ok(if reason == SHUTTING_DOWN {
+                                EndReason::TurnedOff
+                            } else {
+                                EndReason::Disconnected
+                            });
                         }
                         Some(QUALITY) => {
                             let quality = message.message(17);

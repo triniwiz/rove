@@ -56,6 +56,8 @@ pub enum Request {
         max_kbps: Option<u32>,
         #[serde(default)]
         pin: Option<String>,
+        #[serde(default)]
+        h265: bool,
     },
     /// Trades our offer and candidates for the console's.
     Exchange {
@@ -225,10 +227,10 @@ pub fn request(request: Request) -> Result<Value> {
             with_remote(|remote| remote.turn_off(&console))?;
             Ok(Value::Null)
         }
-        Request::Open { session, console, small_picture, max_kbps, pin, .. }
+        Request::Open { session, console, small_picture, max_kbps, pin, h265, .. }
             if playstation::owns(&console) =>
         {
-            playstation::open(session, &console, playstation::Wanted { small_picture, max_kbps, pin })
+            playstation::open(session, &console, playstation::Wanted { small_picture, max_kbps, pin, h265 })
         }
         Request::Open { session, console, width, height, small_picture, max_kbps, .. } => open(
             session,

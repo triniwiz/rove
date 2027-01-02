@@ -6,6 +6,8 @@ use str0m::media::{Direction, KeyframeRequestKind};
 use super::*;
 
 const PICTURE: &[u8] = b"\0\0\0\x01\x67\x4d\0\x1f\xaa\0\0\0\x01\x68\xee\x3c\x80\0\0\0\x01\x65\x88picture";
+const H265_PICTURE: &[u8] =
+    b"\0\0\0\x01\x40\x01\x0c\x01\0\0\0\x01\x42\x01\x01\x01\0\0\0\x01\x44\x01\xc1\0\0\0\x01\x26\x01picture";
 
 #[derive(Debug, PartialEq)]
 enum Seen {
@@ -86,7 +88,16 @@ fn player(wanted: Sender<()>) -> (Relay, Receiver<Seen>) {
 }
 
 #[test]
-fn passes_a_stream_on() {
+fn passes_h264_on() {
+    passes_a_stream_on(VideoCodec::H264, PICTURE);
+}
+
+#[test]
+fn passes_h265_on() {
+    passes_a_stream_on(VideoCodec::H265, H265_PICTURE);
+}
+
+fn passes_a_stream_on(codec: VideoCodec, picture: &'static [u8]) {
     let (wanted, asked) = channel();
     let (relay, seen) = player(wanted);
     let wait = || seen.recv_timeout(Duration::from_secs(10)).unwrap();
@@ -94,8 +105,8 @@ fn passes_a_stream_on() {
     asked.recv_timeout(Duration::from_secs(5)).unwrap();
     for i in 0..3 {
         relay.send(StreamEvent::Video(VideoFrame {
-            codec: VideoCodec::H264,
-            data: PICTURE.into(),
+            codec,
+            data: picture.into(),
             timestamp_us: 1_000_000 + i * 20_000,
             keyframe: true,
             received_at: Instant::now(),
@@ -104,7 +115,7 @@ fn passes_a_stream_on() {
     let mut pictures = Vec::new();
     while pictures.len() < 2 {
         if let Seen::Video(data, time) = wait() {
-            assert!(data.ends_with(b"\x65\x88picture"));
+            assert!(data.ends_with(&picture[picture.len() - 9..]));
             pictures.push(time);
         }
     }
@@ -116,5 +127,5 @@ fn passes_a_stream_on() {
     relay.send(StreamEvent::Rumble(Rumble { low_frequency: 0.5, ..Default::default() }));
     while !matches!(wait(), Seen::Text(text) if text.contains("\"lowFrequency\":0.5")) {}
     relay.send(StreamEvent::Ended(EndReason::Failed("bye".into())));
-    while !matches!(wait(), Seen::Text(text) if text.contains("\"message\":\"bye\"")) {}
+    while !matches!(wait(), Seen::Text(text) if text.contains("\"message\":\"bye\",\"turnedOff\":false")) {}
 }

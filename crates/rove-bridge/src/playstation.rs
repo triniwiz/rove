@@ -5,12 +5,12 @@ use std::sync::mpsc::channel;
 use std::sync::{Arc, LazyLock, Mutex, MutexGuard, OnceLock, PoisonError};
 use std::time::Duration;
 
-use rove_core::{EndReason, GamepadState, Session, SessionState, StreamEvent};
+use rove_core::{EndReason, GamepadState, Session, SessionState, StreamEvent, VideoCodec};
 use rove_playstation::account::SignIn;
 use rove_playstation::discovery::{find, Model, Power};
 use rove_playstation::online::{Online, OnlineSignIn, Places, Tokens};
 use rove_playstation::pairing::{pair, Pairing};
-use rove_playstation::relay::Relay;
+use rove_playstation::relay::{Relay, TURNED_OFF};
 use rove_playstation::stream::{Config, PlayStationSession};
 use rove_playstation::Values;
 use serde::{Deserialize, Serialize};
@@ -299,6 +299,7 @@ pub struct Wanted {
     pub small_picture: bool,
     pub max_kbps: Option<u32>,
     pub pin: Option<String>,
+    pub h265: bool,
 }
 
 pub fn open(name: String, console: &str, wanted: Wanted) -> Result<Value> {
@@ -322,6 +323,7 @@ fn start(play: &Arc<Play>, id: &str, pairing: Pairing, values: Values, wanted: W
         width,
         height,
         bitrate_kbps: wanted.max_kbps.unwrap_or(usual_kbps),
+        codec: if wanted.h265 { VideoCodec::H265 } else { VideoCodec::H264 },
         pin: wanted.pin,
         ..Default::default()
     };
@@ -361,6 +363,7 @@ fn start(play: &Arc<Play>, id: &str, pairing: Pairing, values: Values, wanted: W
             let pin_wanted = lock(&play.session).as_ref().is_some_and(PlayStationSession::pin_wanted);
             Err(Failure { pin_wanted, ..Failure::new(message) })
         }
+        Ok(Err(EndReason::TurnedOff)) => Err(Failure::new(TURNED_OFF)),
         Ok(Err(EndReason::Disconnected)) => Err(Failure::new("the PlayStation stopped answering")),
         Ok(Err(EndReason::Stopped)) | Err(_) => Err(Failure::new("stopped")),
     }

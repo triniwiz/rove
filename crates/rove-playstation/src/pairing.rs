@@ -10,6 +10,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::answer::{read_answer, Answer};
 use crate::crypto::{decrypt, encrypt, initial_vector, Key};
+use crate::error::timed_out;
 use crate::{hex, Error, Result, Values};
 
 const PORT: u16 = 9295;
@@ -114,7 +115,7 @@ fn wait_for_link_screen(console: SocketAddr) -> Result<()> {
         match result {
             Ok(length) if answer[..length].starts_with(b"RES3") => return Ok(()),
             Ok(_) => {}
-            Err(e) if matches!(e.kind(), ErrorKind::WouldBlock | ErrorKind::TimedOut) => {}
+            Err(e) if timed_out(&e) => {}
             Err(e) if matches!(e.kind(), ErrorKind::ConnectionRefused | ErrorKind::ConnectionReset) => {
                 return Err(Error::NotLinking)
             }

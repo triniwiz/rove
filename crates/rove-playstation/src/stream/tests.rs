@@ -228,7 +228,7 @@ fn streams_from_a_console() {
     let session = PlayStationSession(app.shared.clone());
     session.send_gamepad(GamepadState { buttons: Buttons::A, ..Default::default() });
     let ended = app.ended.recv_timeout(Duration::from_secs(10)).unwrap();
-    assert_eq!(ended.unwrap(), EndReason::Disconnected);
+    assert_eq!(ended.unwrap(), EndReason::TurnedOff);
 }
 
 #[test]
@@ -279,4 +279,26 @@ fn evens_out_picture_times() {
     let mut clock = Clock::new(60);
     clock.time(1, Duration::ZERO);
     assert_eq!(clock.time(2, Duration::from_secs(3)), 3_000_000);
+}
+
+#[test]
+fn insists_while_a_console_wakes_up() {
+    fn slow<T>() -> Result<T> {
+        Err(std::io::Error::from(std::io::ErrorKind::WouldBlock).into())
+    }
+    let mut answers = vec![Ok(7), Err(Error::Refused(Refusal::Busy)), slow()];
+    assert_eq!(insist(|| answers.pop().unwrap(), || Ok(())).unwrap(), 7);
+    let mut tries = 0;
+    let silent = insist::<()>(|| (tries += 1, slow()).1, || Ok(()));
+    assert!(matches!(silent, Err(Error::Silent)));
+    assert_eq!(tries, BUSY_TRIES);
+    assert!(matches!(insist::<()>(|| Err(Error::NotPaired), || panic!("waited")), Err(Error::NotPaired)));
+    assert!(matches!(insist::<()>(slow, || Err(Error::Stopped)), Err(Error::Stopped)));
+}
+
+#[test]
+fn takes_a_windows_timeout_for_one() {
+    let pending = || std::io::Error::from_raw_os_error(997);
+    assert_eq!(crate::error::timed_out(&pending()), cfg!(windows));
+    assert_eq!(matches!(pending().into(), Error::Silent), cfg!(windows));
 }

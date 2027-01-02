@@ -3,7 +3,7 @@ use std::sync::mpsc::{channel, Receiver, RecvTimeoutError, Sender};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use rove_core::{EndReason, StreamEvent};
+use rove_core::{EndReason, StreamEvent, VideoCodec};
 use serde_json::json;
 use str0m::change::SdpOffer;
 use str0m::channel::ChannelId;
@@ -15,6 +15,7 @@ use str0m::{Candidate, Event, Input, Output, Rtc, RtcError};
 use crate::{Error, Result};
 
 const FAREWELL: Duration = Duration::from_millis(200);
+pub const TURNED_OFF: &str = "the PlayStation was turned off";
 const LONGEST_WAIT: Duration = Duration::from_millis(500);
 
 enum Command {
@@ -163,7 +164,11 @@ impl Player {
         let told = match event {
             StreamEvent::Video(frame) => {
                 let time = MediaTime::from_90khz(frame.timestamp_us * 9 / 100);
-                return self.write(self.video, Codec::H264, frame.received_at, time, &frame.data);
+                let codec = match frame.codec {
+                    VideoCodec::H264 => Codec::H264,
+                    VideoCodec::H265 => Codec::H265,
+                };
+                return self.write(self.video, codec, frame.received_at, time, &frame.data);
             }
             StreamEvent::Audio(sound) => {
                 let time = MediaTime::new(sound.timestamp_us * 48 / 1000, Frequency::FORTY_EIGHT_KHZ);
@@ -182,13 +187,15 @@ impl Player {
                 "durationMs": rumble.duration_ms,
             }),
             StreamEvent::Ended(reason) => {
+                let turned_off = reason == EndReason::TurnedOff;
                 let message = match reason {
                     EndReason::Failed(message) => message,
+                    EndReason::TurnedOff => TURNED_OFF.into(),
                     EndReason::Stopped | EndReason::Disconnected => {
                         "the connection to the console was lost".into()
                     }
                 };
-                json!({ "type": "ended", "message": message })
+                json!({ "type": "ended", "message": message, "turnedOff": turned_off })
             }
             StreamEvent::Stats(stats) => json!({ "type": "stats", "lost": stats.frames_dropped }),
             StreamEvent::State(_) => return Ok(()),

@@ -10,6 +10,7 @@ use socket2::SockRef;
 use super::keys::{random, Incoming, Protection};
 use super::pad::{Packet, Pad};
 use super::proto::Message;
+use crate::error::timed_out;
 use crate::{Error, Result};
 
 const WINDOW: [u8; 4] = [0, 1, 0x90, 0];
@@ -302,10 +303,7 @@ impl Link {
 }
 
 fn is_pause(error: &io::Error) -> bool {
-    matches!(
-        error.kind(),
-        ErrorKind::WouldBlock | ErrorKind::TimedOut | ErrorKind::Interrupted | ErrorKind::ConnectionReset
-    )
+    timed_out(error) || matches!(error.kind(), ErrorKind::Interrupted | ErrorKind::ConnectionReset)
 }
 
 fn read_chunk(packet: &[u8], tag: u32) -> Option<(u8, &[u8])> {

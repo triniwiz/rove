@@ -1,4 +1,5 @@
 use std::fmt;
+use std::io::{self, ErrorKind};
 
 pub type Result<T> = std::result::Result<T, Error>;
 
@@ -45,7 +46,24 @@ pub enum Error {
     #[error("the PlayStation gave an answer Rove doesn't understand: {0}")]
     Answer(&'static str),
     #[error("network: {0}")]
-    Network(#[from] std::io::Error),
+    Network(#[source] io::Error),
+}
+
+impl From<io::Error> for Error {
+    fn from(e: io::Error) -> Self {
+        if timed_out(&e) {
+            Error::Silent
+        } else {
+            Error::Network(e)
+        }
+    }
+}
+
+const WINDOWS_IO_PENDING: i32 = 997;
+
+pub(crate) fn timed_out(e: &io::Error) -> bool {
+    matches!(e.kind(), ErrorKind::WouldBlock | ErrorKind::TimedOut)
+        || cfg!(windows) && e.raw_os_error() == Some(WINDOWS_IO_PENDING)
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

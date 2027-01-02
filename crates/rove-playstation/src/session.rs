@@ -9,6 +9,7 @@ use rove_core::VideoCodec;
 
 use crate::answer::{read_answer, Answer};
 use crate::crypto::{decrypt, encrypt, initial_vector, Key};
+use crate::error::timed_out;
 use crate::pairing::Pairing;
 use crate::stream::random;
 use crate::{hex, Error, Refusal, Result, Values};
@@ -259,7 +260,7 @@ impl Session {
             match self.stream.read(&mut part) {
                 Ok(0) => return Ok(None),
                 Ok(length) => self.unread.extend_from_slice(&part[..length]),
-                Err(e) if matches!(e.kind(), ErrorKind::WouldBlock | ErrorKind::TimedOut) => {}
+                Err(e) if timed_out(&e) => {}
                 Err(e) if e.kind() == ErrorKind::Interrupted => {}
                 Err(e) if matches!(e.kind(), ErrorKind::ConnectionReset | ErrorKind::ConnectionAborted) => {
                     return Ok(None)

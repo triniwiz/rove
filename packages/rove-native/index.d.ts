@@ -38,7 +38,7 @@ export type StreamEvent =
       durationMs: number;
     }
   | { type: 'stats'; lost: number }
-  | { type: 'ended'; message: string };
+  | { type: 'ended'; message: string; turnedOff?: boolean };
 
 /** What to send on which data channel, in order. */
 export interface Talk {
@@ -110,6 +110,7 @@ export interface Requests {
     smallPicture?: boolean;
     maxKbps?: number | null;
     pin?: string;
+    h265?: boolean;
   }): { stunServer: string | null; channels: { label: string; protocol: string }[] };
   exchange(p: { session: string; sdp: string; candidates: string[] }): { sdp: string; candidates: string[] };
 }

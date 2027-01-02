@@ -66,6 +66,7 @@ pub enum EndReason {
     Stopped,
     /// The connection was lost, or the console ended the session.
     Disconnected,
+    TurnedOff,
     Failed(String),
 }
 

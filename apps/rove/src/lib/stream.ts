@@ -6,6 +6,7 @@ import { describe } from './account';
 import { rumble, stopRumble, watchGamepads, type GamepadHandlers, type GamepadWatch } from './gamepads';
 import { QUALITIES, settings } from './settings';
 import { keepAwake, preparePlayback } from './device';
+import { isPlayStation } from './playstation';
 
 const SIZE = { width: 1920, height: 1080 };
 const CONNECT_TIMEOUT_MS = 30_000;
@@ -233,7 +234,7 @@ function startAttempt(console_: Console, pin: string, menu: MenuHandlers, handle
     } else if (event?.type === 'stats') {
       lost = event.lost;
     } else if (event?.type === 'ended') {
-      end(new Error(event.message));
+      end(new Error(event.message), !event.turnedOff);
     }
   }
 
@@ -247,18 +248,19 @@ function startAttempt(console_: Console, pin: string, menu: MenuHandlers, handle
     call('close', { session });
   }
 
-  function end(e: unknown) {
+  function end(e: unknown, canRetry = true) {
     if (ended) {
       return;
     }
     const message = describe(e);
     console.log(`stream: ended ${message}`);
     stop();
-    handlers.onEnd(message, !(e instanceof RoveError && e.signedOut), e instanceof RoveError && e.pinWanted);
+    handlers.onEnd(message, canRetry && !(e instanceof RoveError && e.signedOut), e instanceof RoveError && e.pinWanted);
   }
 
   async function connect() {
     const { smallPicture, maxKbps } = QUALITIES[settings.quality];
+    const h265 = __APPLE__ && isPlayStation(console_) && codecsOf('video/h265').length > 0;
     const { stunServer, channels: wanted } = await request('open', {
       session,
       console: console_.serverId,
@@ -266,6 +268,7 @@ function startAttempt(console_: Console, pin: string, menu: MenuHandlers, handle
       smallPicture,
       maxKbps,
       pin: pin || undefined,
+      h265,
     });
     if (ended) {
       return;
@@ -295,7 +298,7 @@ function startAttempt(console_: Console, pin: string, menu: MenuHandlers, handle
       }
     };
     connection.addTransceiver(microphone ?? 'audio', { direction: microphone ? 'sendrecv' : 'recvonly' });
-    preferH264(connection.addTransceiver('video', { direction: 'recvonly' }));
+    preferCodec(connection.addTransceiver('video', { direction: 'recvonly' }), h265 ? 'video/h265' : 'video/h264');
 
     for (const { label, protocol } of wanted) {
       const channel = connection.createDataChannel(label, { ordered: true, protocol });
@@ -383,7 +386,7 @@ function startAttempt(console_: Console, pin: string, menu: MenuHandlers, handle
     });
   }
 
-  connect().catch(end);
+  connect().catch((e) => end(e));
 
   return { press: (button) => gamepads?.press(button), stop };
 }
@@ -399,21 +402,22 @@ async function openMicrophone() {
   }
 }
 
-function preferH264(transceiver: ReturnType<RTCPeerConnection['addTransceiver']>) {
-  const codecs = RTCRtpReceiver.getCapabilities('video')?.codecs ?? [];
-  const isH264 = (c: { mimeType: string }) => c.mimeType.toLowerCase() === 'video/h264';
+const videoCodecs = () => RTCRtpReceiver.getCapabilities('video')?.codecs ?? [];
+const codecsOf = (type: string) => videoCodecs().filter((c) => c.mimeType.toLowerCase() === type);
+
+function preferCodec(transceiver: ReturnType<RTCPeerConnection['addTransceiver']>, type: string) {
   const rank = (c: { sdpFmtpLine?: string }) => {
     const profile = /profile-level-id=(\w+)/i.exec(c.sdpFmtpLine ?? '')?.[1].toLowerCase() ?? '';
     const i = PROFILES.findIndex((p) => profile.startsWith(p));
     return i < 0 ? PROFILES.length : i;
   };
-  const h264 = codecs.filter(isH264).sort((a, b) => rank(a) - rank(b));
-  if (!h264.length) {
+  const wanted = codecsOf(type).sort((a, b) => rank(a) - rank(b));
+  if (!wanted.length) {
     throw new Error("This device can't play H.264 video");
   }
   // Resends and error correction are listed as codecs too.
-  const repair = codecs.filter((c) => /\/(rtx|red|ulpfec|flexfec-03)$/i.test(c.mimeType));
-  transceiver.setCodecPreferences([...h264, ...repair]);
+  const repair = videoCodecs().filter((c) => /\/(rtx|red|ulpfec|flexfec-03)$/i.test(c.mimeType));
+  transceiver.setCodecPreferences([...wanted, ...repair]);
 }
 
 /**
