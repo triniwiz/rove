@@ -3,7 +3,7 @@ import { setZeroPlayoutDelay } from '@triniwiz/nativescript-webrtc';
 import { appWindow } from './appWindow';
 
 export const isMac = __APPLE__ && NSProcessInfo.processInfo.macCatalystApp;
-export const showsWebPages = __APPLE__ || __ANDROID__ || (__LINUX__ && typeof webkit_web_view_new === 'function');
+export const showsWebPages = !__LINUX__ || typeof webkit_web_view_new === 'function';
 export const hasTouchScreen = __ANDROID__ || __HARMONYOS__ || (__APPLE__ && !isMac);
 
 /** The app's private directory. On a Mac, the documents folder is the user's own. */

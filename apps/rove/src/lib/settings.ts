@@ -3,10 +3,10 @@ import { reactive, watch } from 'nativescript-vue';
 
 export type Quality = 'best' | 'balanced' | 'light';
 
-/** Consoles send 1440p or 720p, and keep to a limit. */
+/** Consoles send a large picture or 720p, and keep to a limit. */
 export const QUALITIES: Record<Quality, { name: string; text: string; smallPicture: boolean; maxKbps: number | null }> = {
-  best: { name: 'Best', text: '1440p, as sharp as your Xbox can send it', smallPicture: false, maxKbps: null },
-  balanced: { name: 'Balanced', text: '1440p, at most 12 Mbit/s', smallPicture: false, maxKbps: 12_000 },
+  best: { name: 'Best', text: 'As sharp as your console sends it: 1440p from an Xbox, 1080p from a PS5', smallPicture: false, maxKbps: null },
+  balanced: { name: 'Balanced', text: 'The same size, at most 12 Mbit/s', smallPicture: false, maxKbps: 12_000 },
   light: { name: 'Light', text: '720p, at most 5 Mbit/s, for weak Wi-Fi', smallPicture: true, maxKbps: 5_000 },
 };
 

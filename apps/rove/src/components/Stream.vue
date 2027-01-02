@@ -73,6 +73,14 @@ function tapPicture() {
   }
 }
 
+function typePin(key: string) {
+  if (key === 'Enter' && pin.value) {
+    retry();
+  } else if (key === 'Escape') {
+    leave();
+  }
+}
+
 async function turnOff() {
   try {
     await request('turnOff', { console: props.console.serverId });
@@ -191,6 +199,7 @@ function leave() {
           @focus="setTyping(true)"
           @blur="setTyping(false)"
           @input="pin = $event.target.value.trim()"
+          @keydown="typePin($event.key)"
         />
         <div class="flex flex-row flex-wrap justify-center gap-3">
           <button v-if="state === 'ended'" class="btn btn-main" @tap="retry">Try again</button>

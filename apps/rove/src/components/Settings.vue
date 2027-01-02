@@ -1,10 +1,10 @@
 <script lang="ts" setup>
 import { computed, onUnmounted, ref, $navigateBack } from 'nativescript-vue';
 import { playStationOnline, signedIn, signOut } from '../lib/account';
-import { playStationSignedIn, signOutPlayStation, signOutPlayStationOnline } from '../lib/playstation';
+import { forgetPlayStation, pairedPlayStations, playStationSignedIn, signOutPlayStation, signOutPlayStationOnline } from '../lib/playstation';
 import { watchButtons, watchNavigation } from '../lib/gamepads';
 import { hasTouchScreen, isMac } from '../lib/device';
-import { useConfirm, useTiles } from '../lib/focus';
+import { useTiles } from '../lib/focus';
 import { canFillScreen } from '../lib/fullScreen';
 import { assignKey, KEY_ACTIONS, keyName, keysOf, nextKey, resetKeys } from '../lib/keyboard';
 import {
@@ -76,22 +76,25 @@ interface Control {
   change?: (step: number) => void;
 }
 
-const { asking: leavingXbox, press: pressXbox } = useConfirm(() => {
-  signOut();
-  leave();
+const asking = ref('');
+const goodbye = (id: string, name: string, question: string, work: () => unknown) => ({
+  id,
+  name: asking.value === id ? question : name,
+  async run() {
+    if (asking.value !== id) {
+      asking.value = id;
+      return;
+    }
+    await work();
+    leave();
+  },
 });
-const { asking: leavingPlayStation, press: pressPlayStation } = useConfirm(() => {
-  signOutPlayStation();
-  leave();
-});
-const { asking: leavingOnline, press: pressOnline } = useConfirm(() => {
-  signOutPlayStationOnline();
-  leave();
-});
-const accounts = computed(() => [
-  ...(signedIn.value ? [{ id: 'xbox', name: 'Xbox', asking: leavingXbox.value, run: pressXbox }] : []),
-  ...(playStationSignedIn.value ? [{ id: 'playStation', name: 'PlayStation', asking: leavingPlayStation.value, run: pressPlayStation }] : []),
-  ...(playStationOnline.value ? [{ id: 'playStationOnline', name: 'PlayStation friends and games', asking: leavingOnline.value, run: pressOnline }] : []),
+const signOutOf = (id: string, name: string, work: () => unknown) => goodbye(id, `Sign out of ${name}`, 'Really sign out?', work);
+const goodbyes = computed(() => [
+  ...pairedPlayStations.value.map((c) => goodbye(c.serverId, `Unpair ${c.deviceName}`, 'Really unpair it?', () => forgetPlayStation(c))),
+  ...(signedIn.value ? [signOutOf('xbox', 'Xbox', signOut)] : []),
+  ...(playStationSignedIn.value ? [signOutOf('playStation', 'PlayStation', signOutPlayStation)] : []),
+  ...(playStationOnline.value ? [signOutOf('playStationOnline', 'PlayStation friends and games', signOutPlayStationOnline)] : []),
 ]);
 
 const limit = (value: number, max: number) => Number(Math.max(0, Math.min(max, value)).toFixed(2));
@@ -118,7 +121,7 @@ const controls = computed<Control[]>(() => [
   toggle('microphone'),
   ...(keysChanged.value ? [{ id: 'resetKeys', run: () => ((focused.value = 'microphone'), resetKeys()) }] : []),
   ...(hasKeyboard ? KEY_ACTIONS.map(({ id }) => ({ id: `key-${id}`, run: () => chooseKey(id) })) : []),
-  ...accounts.value,
+  ...goodbyes.value,
 ]);
 const isFocused = (id: string) => controller.value && focused.value === id;
 const ring = (id: string) => (isFocused(id) ? 'border-emerald-500' : 'border-white/70 dark:border-white/10');
@@ -133,7 +136,7 @@ function move(dx: number, dy: number) {
   const next = current ? tiles.next(controls.value.map((c) => c.id), current.id, dx, dy) : 'quality';
   if (next) {
     focused.value = next;
-    leavingXbox.value = leavingPlayStation.value = leavingOnline.value = false;
+    asking.value = '';
     tiles.reveal(next);
   }
 }
@@ -274,14 +277,14 @@ function leave() {
         </section>
 
         <button
-          v-for="account in accounts"
-          :key="account.id"
-          :ref="(element: any) => tiles.keep(account.id, element)"
+          v-for="item in goodbyes"
+          :key="item.id"
+          :ref="(element: any) => tiles.keep(item.id, element)"
           class="btn border-2 bg-red-600/10 text-red-700 active:bg-red-600/25 dark:bg-red-500/15 dark:text-red-300"
-          :class="buttonRing(account.id)"
-          @tap="account.run"
+          :class="buttonRing(item.id)"
+          @tap="item.run"
         >
-          {{ account.asking ? 'Really sign out?' : `Sign out of ${account.name}` }}
+          {{ item.name }}
         </button>
       </main>
     </Scroll>

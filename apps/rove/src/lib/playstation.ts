@@ -1,13 +1,15 @@
-import { ref } from 'nativescript-vue';
+import { computed, ref } from 'nativescript-vue';
 import { call, request, type Console } from '@rove/native';
 import { describe, playStationOnline, started } from './account';
 
 const { ready, onlineReady } = started.playStation;
-export const canGoOnline = onlineReady && (__APPLE__ || __ANDROID__ || __LINUX__);
+export const canGoOnline = onlineReady;
 export const playStationSignedIn = ref(started.playStation.signedIn);
 export const playStations = ref<Console[]>([]);
 export const searching = ref(false);
 export const searchError = ref('');
+
+export const pairedPlayStations = computed(() => playStations.value.filter((c) => c.paired));
 
 export const isPlayStation = (console: Console) => console.consoleType.startsWith('PlayStation');
 
@@ -64,6 +66,11 @@ export function signOutPlayStationOnline() {
 export async function pairPlayStation(console: Console, code: string) {
   await request('pairPlayStation', { console: console.serverId, code });
   playStations.value = playStations.value.map((c) => (c.serverId === console.serverId ? { ...c, paired: true } : c));
+}
+
+export async function forgetPlayStation(console: Console) {
+  await request('forgetPlayStation', { console: console.serverId });
+  playStations.value = playStations.value.map((c) => (c.serverId === console.serverId ? { ...c, paired: false } : c));
 }
 
 export async function signOutPlayStation() {
